@@ -410,23 +410,23 @@ export function StockDetailModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-3">
       <div className="th-app th-border flex h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border shadow-2xl sm:rounded-2xl">
         {/* 頂部固定報價列 */}
-        <div className="th-surface th-border flex items-center justify-between border-b px-4 py-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="th-accent-soft rounded border px-1.5 py-0.5 text-[0.75rem] font-bold">
+        <div className="th-surface th-border flex items-start justify-between gap-2 border-b px-3 py-2.5 sm:items-center sm:px-4 sm:py-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="th-accent-soft shrink-0 rounded border px-1.5 py-0.5 text-[0.6875rem] font-bold sm:text-[0.75rem]">
                 {snap.market}
               </span>
-              <h2 className="th-text text-lg font-bold tracking-tight">
+              <h2 className="th-text truncate text-base font-bold tracking-tight sm:text-lg">
                 {snap.symbol} {snap.name}
               </h2>
               {snap.sector && (
-                <span className="th-subtle th-text-sub hidden rounded border px-2 py-0.5 text-[0.6875rem] sm:inline">
+                <span className="th-subtle th-text-sub hidden shrink-0 rounded border px-2 py-0.5 text-[0.6875rem] sm:inline">
                   {snap.sector}
                 </span>
               )}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs">
-              <span className={`font-mono text-base font-bold ${priceColor}`}>{snap.close}</span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
+              <span className={`font-mono text-sm font-bold sm:text-base ${priceColor}`}>{snap.close}</span>
               <span className={`font-mono font-semibold ${priceColor}`}>
                 {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
               </span>
@@ -436,13 +436,13 @@ export function StockDetailModal({
               {snap.dividend_yield != null && (
                 <span className="font-mono text-amber-500">殖利率 {snap.dividend_yield.toFixed(2)}%</span>
               )}
-              <span className="th-text-muted font-mono">
+              <span className="th-text-muted font-mono text-[0.6875rem]">
                 更新：{updatedAt || snap.date}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onToggleWatch}
@@ -465,13 +465,13 @@ export function StockDetailModal({
           </div>
         </div>
 
-        {/* 四大專業分頁列 */}
-        <div className="th-subtle th-border grid grid-cols-4 border-b text-xs">
+        {/* 四大專業分頁列（手機版圖示在上、精簡短字在下，115% 字體放大不折行不擠壓） */}
+        <div className="th-subtle th-border grid grid-cols-4 border-b">
           {[
-            { id: 'chart' as const, label: '技術圖表', icon: CandlestickChart },
-            { id: 'backtest' as const, label: '回測與試算', icon: Calculator },
-            { id: 'ai' as const, label: 'AI 會診', icon: Bot },
-            { id: 'info' as const, label: '籌碼・基本面', icon: FileText },
+            { id: 'chart' as const, label: '技術圖表', shortLabel: '圖表', icon: CandlestickChart },
+            { id: 'backtest' as const, label: '回測與試算', shortLabel: '回測', icon: Calculator },
+            { id: 'ai' as const, label: 'AI 會診', shortLabel: 'AI 會診', icon: Bot },
+            { id: 'info' as const, label: '籌碼・基本面', shortLabel: '籌碼', icon: FileText },
           ].map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -480,19 +480,20 @@ export function StockDetailModal({
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`flex items-center justify-center gap-1.5 border-b-2 py-2.5 font-medium transition ${
+                className={`flex flex-col items-center justify-center gap-0.5 border-b-2 px-1 py-2 text-[0.6875rem] leading-tight font-medium whitespace-nowrap transition sm:flex-row sm:gap-1.5 sm:py-2.5 sm:text-xs ${
                   active ? 'th-accent-soft border-[var(--accent)] font-semibold' : 'th-text-sub border-transparent'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="sm:hidden">{t.shortLabel}</span>
+                <span className="hidden sm:inline">{t.label}</span>
               </button>
             );
           })}
         </div>
 
         {/* 分頁內容區 */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-4">
           {/* === 分頁 1：技術圖表 === */}
           {activeTab === 'chart' && (
             <div className="space-y-4">

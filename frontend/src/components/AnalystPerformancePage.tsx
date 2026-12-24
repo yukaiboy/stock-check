@@ -208,33 +208,35 @@ export function AnalystPerformancePage({
   return (
     <section className="space-y-4">
       {/* 頂部控制列：驗證週期 ＋ 雙軌模式 ＋ 動態權重套用 */}
-      <div className="th-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="th-subtle inline-flex rounded-xl border p-1 text-xs">
+      <div className="th-surface flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border p-3 shadow-sm sm:gap-3 sm:p-4">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">
+          <div className="th-subtle grid w-full grid-cols-2 rounded-xl border p-1 text-xs sm:inline-flex sm:w-auto">
             <button
               type="button"
               onClick={() => setSubView('replay')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-semibold transition ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 sm:py-1 ${
                 subView === 'replay' ? 'th-accent-btn' : 'th-text-sub'
               }`}
             >
-              <BarChart3 className="h-3.5 w-3.5" />
-              60 日歷史回放驗證
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">60日回放</span>
+              <span className="hidden sm:inline">60 日歷史回放驗證</span>
             </button>
             <button
               type="button"
               onClick={() => setSubView('logs')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-semibold transition ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 sm:py-1 ${
                 subView === 'logs' ? 'th-accent-btn' : 'th-text-sub'
               }`}
             >
-              <Clock className="h-3.5 w-3.5" />
-              實盤打卡紀錄 ({userData.dailyScoreLogs.length})
+              <Clock className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">實盤 ({userData.dailyScoreLogs.length})</span>
+              <span className="hidden sm:inline">實盤打卡紀錄 ({userData.dailyScoreLogs.length})</span>
             </button>
           </div>
 
           {subView === 'replay' && (
-            <div className="th-subtle inline-flex items-center gap-1 rounded-xl border p-1 text-xs">
+            <div className="th-subtle inline-flex flex-wrap items-center gap-1 rounded-xl border p-1 text-xs">
               <span className="th-text-muted inline-flex items-center gap-1 px-2 text-[0.75rem]">
                 <span>驗證週期</span>
                 <InfoTooltip
@@ -302,18 +304,18 @@ export function AnalystPerformancePage({
         ) : evalResult ? (
           <>
             {/* 4 張總覽 KPI 卡 */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="th-surface rounded-2xl border p-3.5">
-                <div className="th-text-muted flex items-center gap-1 text-[0.75rem]">
-                  <span>目前權重模式</span>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+              <div className="th-surface min-w-0 rounded-2xl border p-3 sm:p-3.5">
+                <div className="th-text-muted flex items-center gap-1 text-[0.75rem] leading-snug">
+                  <span className="truncate">權重模式</span>
                   <InfoTooltip
                     title="權重模式"
-                    meaning="決定全站綜合總分如何分配給 6 位專科分析師。"
+                    meaning="決定全站綜合總分如何分配給 7 位專科分析師。"
                     guide="怎麼看：預設＝固定比例；手動＝設定頁自調；自動動態＝依本頁歷史準度自動加權表現好的分析師。"
                     align="left"
                   />
                 </div>
-                <div className="th-text mt-1 text-base font-bold">
+                <div className="th-text mt-1 truncate text-sm font-bold sm:text-base">
                   {userData.weightMode === 'dynamic'
                     ? '自動動態權重'
                     : userData.weightMode === 'custom'
@@ -325,9 +327,9 @@ export function AnalystPerformancePage({
                 </div>
               </div>
 
-              <div className="th-surface rounded-2xl border p-3.5">
-                <div className="th-text-muted flex items-center gap-1 text-[0.75rem]">
-                  <span>綜合方向命中率 (T+{evalResult.horizon})</span>
+              <div className="th-surface min-w-0 rounded-2xl border p-3 sm:p-3.5">
+                <div className="th-text-muted flex items-center gap-1 text-[0.75rem] leading-snug">
+                  <span className="truncate">綜合命中率 (T+{evalResult.horizon})</span>
                   <InfoTooltip
                     title="綜合方向命中率"
                     meaning={`綜合評分給出明確多空方向（≥${BULL_THRESHOLD} 看多或 ≤${BEAR_THRESHOLD} 看空）時，後續 T+N 實際漲跌方向符合的比例。`}
@@ -336,7 +338,7 @@ export function AnalystPerformancePage({
                   />
                 </div>
                 <div
-                  className={`mt-1 font-mono text-base font-bold ${
+                  className={`mt-1 font-mono text-sm font-bold sm:text-base ${
                     (evalResult.overallHitRatePct ?? 0) >= 55
                       ? 'text-emerald-400'
                       : (evalResult.overallHitRatePct ?? 0) >= 48
@@ -349,13 +351,13 @@ export function AnalystPerformancePage({
                     : '樣本不足'}
                 </div>
                 <div className="th-text-muted mt-0.5 text-[0.6875rem]">
-                  有效方向訊號：{evalResult.totalSamples} 筆
+                  有效訊號：{evalResult.totalSamples} 筆
                 </div>
               </div>
 
-              <div className="th-surface rounded-2xl border p-3.5">
-                <div className="th-text-muted flex items-center gap-1 text-[0.75rem]">
-                  <span>高分偏多平均報酬 (≥{BULL_THRESHOLD}分)</span>
+              <div className="th-surface min-w-0 rounded-2xl border p-3 sm:p-3.5">
+                <div className="th-text-muted flex items-center gap-1 text-[0.75rem] leading-snug">
+                  <span className="truncate">偏多均報 (≥{BULL_THRESHOLD})</span>
                   <InfoTooltip
                     title="高分偏多平均報酬"
                     meaning={`所有綜合評分達 ${BULL_THRESHOLD} 分以上的明確看多訊號，在持有 N 個交易日後的平均漲跌幅。`}
@@ -364,7 +366,7 @@ export function AnalystPerformancePage({
                   />
                 </div>
                 <div
-                  className={`mt-1 font-mono text-base font-bold ${
+                  className={`mt-1 font-mono text-sm font-bold sm:text-base ${
                     evalResult.overallBullAvgReturnPct != null
                       ? formatPctClass(evalResult.overallBullAvgReturnPct)
                       : 'th-text'
@@ -375,13 +377,13 @@ export function AnalystPerformancePage({
                     : '-'}
                 </div>
                 <div className="th-text-muted mt-0.5 text-[0.6875rem]">
-                  持倉 {evalResult.horizon} 個交易日均值
+                  持倉 {evalResult.horizon} 日均值
                 </div>
               </div>
 
-              <div className="th-surface rounded-2xl border p-3.5">
-                <div className="th-text-muted flex items-center gap-1 text-[0.75rem]">
-                  <span>防過擬合保護</span>
+              <div className="th-surface min-w-0 rounded-2xl border p-3 sm:p-3.5">
+                <div className="th-text-muted flex items-center gap-1 text-[0.75rem] leading-snug">
+                  <span className="truncate">防過擬合保護</span>
                   <InfoTooltip
                     title="動態權重防過擬合保護"
                     meaning="自動動態權重會把單一分析師的占比限制在 5%～45% 之間。"
@@ -389,9 +391,9 @@ export function AnalystPerformancePage({
                     align="right"
                   />
                 </div>
-                <div className="th-text mt-1 font-mono text-base font-bold">5% ～ 45%</div>
+                <div className="th-text mt-1 font-mono text-sm font-bold sm:text-base">5% ～ 45%</div>
                 <div className="th-text-muted mt-0.5 text-[0.6875rem]">
-                  單一分析師權重安全上下限
+                  單一權重安全上下限
                 </div>
               </div>
             </div>

@@ -761,12 +761,12 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 text-right">
-            <div>
-              <div className={`font-mono text-base font-bold ${formatPctClass(s.pct_1d)}`}>
+          <div className="flex shrink-0 items-center gap-1.5 text-right sm:gap-2">
+            <div className="whitespace-nowrap">
+              <div className={`font-mono text-sm font-bold sm:text-base ${formatPctClass(s.pct_1d)}`}>
                 {s.close}
               </div>
-              <div className={`font-mono text-xs font-medium ${formatPctClass(s.pct_1d)}`}>
+              <div className={`font-mono text-[0.75rem] font-medium ${formatPctClass(s.pct_1d)}`}>
                 {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
               </div>
             </div>
@@ -825,7 +825,7 @@ export default function App() {
         </div>
 
         <div className="mt-auto pt-3">
-          <div className="th-border th-text-muted flex items-center justify-between border-t pt-2.5 font-mono text-[0.75rem]">
+          <div className="th-border th-text-muted flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t pt-2.5 font-mono text-[0.75rem]">
             {s.foreign_streak >= 3 && (
               <span
                 className={s.foreign_streak > 0 ? 'text-rose-500' : 'text-emerald-500'}
@@ -1296,24 +1296,24 @@ export default function App() {
       </aside>
 
       {/* 右側主工作區 */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         {/* 極簡頂部 Header */}
         <header className="th-sidebar th-border sticky top-0 z-30 border-b backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
-            {/* 左側：品牌、當前頁面標題 ＋ 常駐資料更新時間與新鮮度燈號 */}
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="th-accent-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm lg:hidden">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2 sm:gap-x-3 sm:px-4 sm:py-2.5">
+            {/* 左側：品牌與當前頁面標題 */}
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="th-accent-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-sm sm:h-8 sm:w-8 lg:hidden">
                 <TrendingUp className="h-4 w-4" />
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                <div className="flex shrink-0 items-baseline gap-2 whitespace-nowrap">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
                   <span className="th-text text-sm font-bold tracking-tight">Stock-Check</span>
-                  <span className="th-text-muted truncate text-xs">/ {currentTabLabel}</span>
+                  <span className="th-text-muted hidden text-xs sm:inline">/ {currentTabLabel}</span>
                 </div>
                 {dataFreshness && (
                   <span
                     title={dataFreshness.tooltip}
-                    className={`inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-0.5 font-mono text-[0.6875rem] ${dataFreshness.badgeCls}`}
+                    className={`hidden w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-0.5 font-mono text-[0.6875rem] sm:inline-flex ${dataFreshness.badgeCls}`}
                   >
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dataFreshness.dotCls}`} />
                     <span>更新 {dataFreshness.displayTime}</span>
@@ -1326,7 +1326,7 @@ export default function App() {
             </div>
 
           {/* 右側操作：大盤偏空柔和提示 ＋ 多空模式切換 ＋ 調色盤主題快選 ＋ 重新整理 */}
-          <div className="relative flex shrink-0 items-center gap-1.5">
+          <div className="relative flex shrink-0 items-center gap-1 sm:gap-1.5">
             {isMarketBearish && !isShortMode && (
               <button
                 type="button"
@@ -1347,13 +1347,13 @@ export default function App() {
 
             {/* 多方 / 空方全域模式切換 */}
             <div
-              className="th-surface inline-flex items-center rounded-xl border p-0.5 text-xs"
+              className="th-surface inline-flex items-center rounded-xl border p-0.5 text-[0.75rem]"
               title="切換全域多方／空方操作模式"
             >
               <button
                 type="button"
                 onClick={() => handleSwitchBias('long')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition ${
                   !isShortMode
                     ? userData.colorConvention === 'tw'
                       ? 'bg-rose-500/20 text-rose-400'
@@ -1361,13 +1361,13 @@ export default function App() {
                     : 'th-text-muted hover:opacity-85'
                 }`}
               >
-                <TrendingUp className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">做多</span>
+                <TrendingUp className="hidden h-3.5 w-3.5 sm:inline" />
+                <span>做多</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSwitchBias('short')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition ${
                   isShortMode
                     ? userData.colorConvention === 'tw'
                       ? 'bg-emerald-500/20 text-emerald-400'
@@ -1375,15 +1375,15 @@ export default function App() {
                     : 'th-text-muted hover:opacity-85'
                 }`}
               >
-                <TrendingDown className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">做空</span>
+                <TrendingDown className="hidden h-3.5 w-3.5 sm:inline" />
+                <span>做空</span>
               </button>
             </div>
 
             <button
               type="button"
               onClick={() => setThemeMenuOpen((v) => !v)}
-              className="th-surface th-text-sub inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:opacity-90"
+              className="th-surface th-text-sub inline-flex items-center gap-1.5 rounded-xl border p-1.5 text-xs font-medium transition hover:opacity-90 sm:px-2.5 sm:py-1.5"
               title="切換主題"
             >
               <Palette className="h-4 w-4 text-[var(--accent)]" />
@@ -1393,7 +1393,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void fetchAllData()}
-              className="th-surface th-text-sub rounded-xl border p-2 transition hover:opacity-90"
+              className="th-surface th-text-sub rounded-xl border p-1.5 transition hover:opacity-90 sm:p-2"
               title="重新整理盤後資料"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-[var(--accent)]' : ''}`} />
@@ -1440,11 +1440,41 @@ export default function App() {
               </div>
             )}
           </div>
+          {/* 手機版專屬第二行極簡狀態列：頁面名稱 ＋ 更新時間 ＋ 大盤偏空提示，絕不擠壓第一行 */}
+          <div className="flex w-full items-center justify-between gap-2 sm:hidden">
+            <span className="th-text-muted truncate text-[0.75rem] font-medium">
+              {currentTabLabel}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {isMarketBearish && !isShortMode && (
+                <button
+                  type="button"
+                  onClick={() => handleSwitchBias('short')}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-amber-400"
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                  偏空
+                </button>
+              )}
+              {dataFreshness && (
+                <span
+                  title={dataFreshness.tooltip}
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] ${dataFreshness.badgeCls}`}
+                >
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dataFreshness.dotCls}`} />
+                  <span>{dataFreshness.displayTime.slice(5)}</span>
+                  {dataFreshness.statusTag && (
+                    <span className="font-sans font-semibold">· {dataFreshness.statusTag}</span>
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
       {/* 主內容區 */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-5">
         {loadError && (
           <div className="mb-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-400">
             {loadError}
@@ -1458,19 +1488,19 @@ export default function App() {
             {(indices.length > 0 || usLeaders.length > 0) && (
               <div className="th-surface rounded-2xl border p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="th-subtle inline-flex rounded-xl border p-1 text-xs">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="th-subtle inline-flex max-w-full rounded-xl border p-1 text-xs">
                       <button
                         type="button"
                         onClick={() => {
                           setMacroPanelTab('indices');
                           setIndicesExpanded(true);
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 ${
                           macroPanelTab === 'indices' ? 'th-accent-btn' : 'th-text-sub'
                         }`}
                       >
-                        <TrendingUp className="h-3.5 w-3.5" />
+                        <TrendingUp className="hidden h-3.5 w-3.5 sm:inline" />
                         關鍵指數 ({indices.length})
                       </button>
                       <button
@@ -1479,11 +1509,11 @@ export default function App() {
                           setMacroPanelTab('us_leaders');
                           setIndicesExpanded(true);
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 ${
                           macroPanelTab === 'us_leaders' ? 'th-accent-btn' : 'th-text-sub'
                         }`}
                       >
-                        美股風向龍頭 ({usLeaders.length})
+                        美股龍頭 ({usLeaders.length})
                       </button>
                     </div>
                     <span className="th-text-muted hidden text-[0.75rem] sm:inline">
@@ -1511,40 +1541,42 @@ export default function App() {
                 </div>
 
                 {indicesExpanded && macroPanelTab === 'indices' && (
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
                     {indices.map((idx) => (
                       <button
                         key={idx.id}
                         type="button"
                         onClick={() => setSelectedIndex(idx)}
-                        className="th-subtle th-surface-hover flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition"
+                        className="th-subtle th-surface-hover flex min-w-0 flex-col justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition sm:px-3 sm:py-2.5"
                       >
-                        <div className="min-w-0">
-                          <div className="th-text-muted truncate text-[0.75rem] font-medium">
-                            {idx.name}
-                          </div>
-                          <div className="th-text mt-0.5 font-mono text-sm font-bold">
-                            {idx.close.toLocaleString()}
-                            {idx.unit}
-                          </div>
-                          <div
-                            className={`font-mono text-[0.75rem] font-semibold ${formatPctClass(idx.pct_1d)}`}
+                        <div className="th-text-muted truncate text-[0.75rem] font-medium">
+                          {idx.name}
+                        </div>
+                        <div className="th-text truncate font-mono text-sm font-bold">
+                          {idx.close.toLocaleString()}
+                          {idx.unit}
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className={`font-mono text-[0.75rem] font-semibold whitespace-nowrap ${formatPctClass(idx.pct_1d)}`}
                           >
                             {idx.pct_1d >= 0 ? `+${idx.pct_1d.toFixed(2)}%` : `${idx.pct_1d.toFixed(2)}%`}
-                          </div>
+                          </span>
+                          <MiniSparkline
+                            values={idx.sparkline}
+                            isUp={idx.pct_1d >= 0}
+                            colorConvention={userData.colorConvention}
+                            width={40}
+                            height={16}
+                          />
                         </div>
-                        <MiniSparkline
-                          values={idx.sparkline}
-                          isUp={idx.pct_1d >= 0}
-                          colorConvention={userData.colorConvention}
-                        />
                       </button>
                     ))}
                   </div>
                 )}
 
                 {indicesExpanded && macroPanelTab === 'us_leaders' && (
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
                     {usLeaders.map((us) => {
                       const pct = us.pct_1d ?? 0;
                       const watched = userData.watchlist.includes(stockKey(us));
@@ -1552,44 +1584,24 @@ export default function App() {
                         <div
                           key={stockKey(us)}
                           onClick={() => setSelectedStock(us)}
-                          className="th-subtle th-surface-hover flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition"
+                          className="th-subtle th-surface-hover flex min-w-0 cursor-pointer flex-col justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition sm:px-3 sm:py-2.5"
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="th-text font-mono text-xs font-bold">
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex min-w-0 items-center gap-1">
+                              <span className="th-text shrink-0 font-mono text-xs font-bold">
                                 {us.symbol}
                               </span>
                               <span className="th-text-muted truncate text-[0.6875rem]">
                                 {us.name}
                               </span>
                             </div>
-                            <div className="th-text mt-0.5 font-mono text-sm font-bold">
-                              {us.close}
-                            </div>
-                            <div
-                              className={`font-mono text-[0.75rem] font-semibold ${formatPctClass(us.pct_1d)}`}
-                            >
-                              {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {us.sparkline && us.sparkline.length >= 2 && (
-                              <MiniSparkline
-                                values={us.sparkline}
-                                isUp={(us.pct_20d ?? 0) >= 0}
-                                colorConvention={userData.colorConvention}
-                                width={46}
-                                height={20}
-                                filled
-                              />
-                            )}
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toggleWatch(us);
                               }}
-                              className="th-text-muted shrink-0 p-1 hover:text-amber-500"
+                              className="th-text-muted shrink-0 p-0.5 hover:text-amber-500"
                               title={watched ? '移出自選股' : '加入自選股'}
                             >
                               <Star
@@ -1598,6 +1610,26 @@ export default function App() {
                                 color={watched ? '#f59e0b' : 'currentColor'}
                               />
                             </button>
+                          </div>
+                          <div className="th-text truncate font-mono text-sm font-bold">
+                            {us.close}
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span
+                              className={`font-mono text-[0.75rem] font-semibold whitespace-nowrap ${formatPctClass(us.pct_1d)}`}
+                            >
+                              {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
+                            </span>
+                            {us.sparkline && us.sparkline.length >= 2 && (
+                              <MiniSparkline
+                                values={us.sparkline}
+                                isUp={(us.pct_20d ?? 0) >= 0}
+                                colorConvention={userData.colorConvention}
+                                width={40}
+                                height={16}
+                                filled
+                              />
+                            )}
                           </div>
                         </div>
                       );
@@ -2324,17 +2356,27 @@ export default function App() {
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
+          const shortLabel =
+            item.id === 'picks'
+              ? '精選'
+              : item.id === 'screener'
+                ? '篩選'
+                : item.id === 'watchlist'
+                  ? '自選'
+                  : item.id === 'performance'
+                    ? '績效'
+                    : '設定';
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center justify-center py-2.5 text-[0.75rem] font-medium ${
+              className={`flex flex-col items-center justify-center px-0.5 py-2 text-[0.6875rem] leading-tight font-medium whitespace-nowrap ${
                 active ? 'text-[var(--accent)]' : 'th-text-muted'
               }`}
             >
-              <Icon className="mb-0.5 h-5 w-5" />
-              {item.label.replace(' & Skills', '').replace('分析師', '')}
+              <Icon className="mb-0.5 h-4 w-4 sm:h-5 sm:w-5" />
+              <span>{shortLabel}</span>
             </button>
           );
         })}
