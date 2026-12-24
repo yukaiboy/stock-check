@@ -1,0 +1,116 @@
+name: Stock-Check Daily Pipeline & Deploy
+
+on:
+  schedule:
+    # 台股盤後：週一至週五 台灣時間 15:30 (UTC 07:30)
+    - cron: '30 7 * * 1-5'
+    # 美股盤後：週二至週六 台灣時間 06:30 (UTC 22:30 前一日，即週一至週五 UTC 22:30)
+    - cron: '30 22 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      market:
+        description: '執行市場 (tw / us / all)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - tw
+          - us
+      demo:
+        description: '快速 Demo 模式（僅抓台美股各 12 檔代表股）'
+        required: false
+        default: false
+        type: boolean
+      notify:
+        description: '是否發送 Telegram / Discord 推播'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: stock-check-pipeline
+  cancel-in-progress: false
+
+jobs:
+  analyze-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+
+      - name: Restore previous data from gh-pages for incremental update
+        continue-on-error: true
+        run: |
+          git fetch origin gh-pages --depth=1
+          mkdir -p data
+          git archive origin/gh-pages data | tar -x -C .
+          echo "已從 gh-pages 還原既有歷史資料供增量更新"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Python dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Determine market & run Python pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-helium' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          APP_PUBLIC_URL: ${{ vars.APP_PUBLIC_URL }}
+        run: |
+          MARKET="all"
+          DEMO_FLAG=""
+          NOTIFY_FLAG="--notify"
+
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "${{ github.event.schedule }}" = "30 7 * * 1-5" ]; then
+              MARKET="tw"
+            else
+              MARKET="us"
+            fi
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MARKET="${{ github.event.inputs.market }}"
+            if [ "${{ github.event.inputs.demo }}" = "true" ]; then
+              DEMO_FLAG="--demo"
+            fi
+            if [ "${{ github.event.inputs.notify }}" != "true" ]; then
+              NOTIFY_FLAG=""
+            fi
+          fi
+
+          echo "執行參數：--market $MARKET $DEMO_FLAG $NOTIFY_FLAG"
+          python backend/pipeline.py --market "$MARKET" $DEMO_FLAG $NOTIFY_FLAG --sync-frontend
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build PWA Frontend
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Deploy to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./frontend/dist
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: "chore(data): update stock analysis & PWA"

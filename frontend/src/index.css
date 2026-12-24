@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="midnight"] {
+  --bg-app: #080d1a;
+  --bg-sidebar: #0b1222;
+  --bg-surface: #111a2e;
+  --bg-surface-hover: #17233d;
+  --bg-subtle: #0c1425;
+  --bg-input: #09101f;
+  --border-color: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #38bdf8;
+  --accent-fg: #082f49;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-border: rgba(56, 189, 248, 0.42);
+  --up-tw: #f87171;
+  --down-tw: #34d399;
+  color-scheme: dark;
+}
+
+[data-theme="obsidian"] {
+  --bg-app: #050507;
+  --bg-sidebar: #090a0d;
+  --bg-surface: #111216;
+  --bg-surface-hover: #181a20;
+  --bg-subtle: #0c0d11;
+  --bg-input: #08090c;
+  --border-color: rgba(161, 161, 170, 0.16);
+  --border-strong: rgba(245, 158, 11, 0.35);
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent: #f59e0b;
+  --accent-fg: #1c1002;
+  --accent-soft: rgba(245, 158, 11, 0.15);
+  --accent-border: rgba(245, 158, 11, 0.45);
+  --up-tw: #fb7185;
+  --down-tw: #34d399;
+  color-scheme: dark;
+}
+
+[data-theme="editorial"] {
+  --bg-app: #f5f2eb;
+  --bg-sidebar: #ebe7de;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #faf8f4;
+  --bg-subtle: #f1ede4;
+  --bg-input: #ffffff;
+  --border-color: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #0284c7;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(2, 132, 199, 0.1);
+  --accent-border: rgba(2, 132, 199, 0.38);
+  --up-tw: #dc2626;
+  --down-tw: #059669;
+  color-scheme: light;
+}
+
+[data-theme="emerald"] {
+  --bg-app: #061310;
+  --bg-sidebar: #081a15;
+  --bg-surface: #0d221c;
+  --bg-surface-hover: #132d25;
+  --bg-subtle: #091814;
+  --bg-input: #071411;
+  --border-color: rgba(52, 211, 153, 0.16);
+  --border-strong: rgba(52, 211, 153, 0.32);
+  --text-primary: #ecfdf5;
+  --text-secondary: #94b8ad;
+  --text-muted: #62897d;
+  --accent: #10b981;
+  --accent-fg: #022c22;
+  --accent-soft: rgba(16, 185, 129, 0.15);
+  --accent-border: rgba(16, 185, 129, 0.45);
+  --up-tw: #fb7185;
+  --down-tw: #34d399;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 語義化主題輔助類 */
+.th-app {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+}
+.th-sidebar {
+  background-color: var(--bg-sidebar);
+  border-color: var(--border-color);
+}
+.th-surface {
+  background-color: var(--bg-surface);
+  border-color: var(--border-color);
+}
+.th-surface-hover:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--accent-border);
+}
+.th-subtle {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-color);
+}
+.th-input {
+  background-color: var(--bg-input);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+.th-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.th-border {
+  border-color: var(--border-color);
+}
+.th-text {
+  color: var(--text-primary);
+}
+.th-text-sub {
+  color: var(--text-secondary);
+}
+.th-text-muted {
+  color: var(--text-muted);
+}
+.th-accent-btn {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+}
+.th-accent-soft {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.th-price-up-tw {
+  color: var(--up-tw);
+}
+.th-price-down-tw {
+  color: var(--down-tw);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

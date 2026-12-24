@@ -1,0 +1,162 @@
+import type { LocalUserData, ThemeId } from '../types';
+
+const STORAGE_KEY = 'stock_check_user_data_v1';
+const VALID_THEMES: ThemeId[] = ['midnight', 'obsidian', 'editorial', 'emerald'];
+
+export const DEFAULT_USER_DATA: LocalUserData = {
+  watchlist: ['TW_2330', 'TW_2454', 'US_NVDA', 'US_AAPL'],
+  enabledSkills: [],
+  weightMode: 'default',
+  customWeights: {},
+  dynamicWeights: {},
+  evalHorizon: 5,
+  marketBias: 'long',
+  dailyScoreLogs: [],
+  geminiApiKey: '',
+  geminiModel: 'gemini-helium',
+  colorConvention: 'tw',
+  theme: 'midnight',
+  viewMode: 'cards',
+  fontScale: 'normal',
+  stockNotes: {},
+  tradePlans: {},
+};
+
+export function loadUserData(): LocalUserData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_USER_DATA };
+    const parsed = JSON.parse(raw) as Partial<LocalUserData>;
+    return {
+      watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : DEFAULT_USER_DATA.watchlist,
+      enabledSkills: Array.isArray(parsed.enabledSkills) ? parsed.enabledSkills : [],
+      weightMode:
+        parsed.weightMode === 'custom' || parsed.weightMode === 'dynamic'
+          ? parsed.weightMode
+          : 'default',
+      customWeights:
+        parsed.customWeights && typeof parsed.customWeights === 'object'
+          ? parsed.customWeights
+          : {},
+      dynamicWeights:
+        parsed.dynamicWeights && typeof parsed.dynamicWeights === 'object'
+          ? parsed.dynamicWeights
+          : {},
+      evalHorizon:
+        parsed.evalHorizon === 1 || parsed.evalHorizon === 20 ? parsed.evalHorizon : 5,
+      marketBias: parsed.marketBias === 'short' ? 'short' : 'long',
+      dailyScoreLogs: Array.isArray(parsed.dailyScoreLogs)
+        ? parsed.dailyScoreLogs.slice(-300)
+        : [],
+      geminiApiKey: typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
+      geminiModel:
+        typeof parsed.geminiModel === 'string' && parsed.geminiModel
+          ? parsed.geminiModel
+          : 'gemini-helium',
+      colorConvention: parsed.colorConvention === 'us' ? 'us' : 'tw',
+      theme: parsed.theme && VALID_THEMES.includes(parsed.theme) ? parsed.theme : 'midnight',
+      viewMode: parsed.viewMode === 'table' ? 'table' : 'cards',
+      fontScale: parsed.fontScale === 'large' ? 'large' : 'normal',
+      stockNotes:
+        parsed.stockNotes && typeof parsed.stockNotes === 'object' ? parsed.stockNotes : {},
+      tradePlans:
+        parsed.tradePlans && typeof parsed.tradePlans === 'object' ? parsed.tradePlans : {},
+    };
+  } catch {
+    return { ...DEFAULT_USER_DATA };
+  }
+}
+
+export function saveUserData(data: LocalUserData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // 忽略隱私模式或空間不足錯誤
+  }
+}
+
+/** 匯出設定、自選股、交易筆記與盈虧比計畫（不含敏感 API Key） */
+export function exportUserBackup(data: LocalUserData): void {
+  const safePayload = {
+    version: 3,
+    exported_at: new Date().toISOString(),
+    watchlist: data.watchlist,
+    enabledSkills: data.enabledSkills,
+    weightMode: data.weightMode,
+    customWeights: data.customWeights,
+    dynamicWeights: data.dynamicWeights,
+    evalHorizon: data.evalHorizon,
+    marketBias: data.marketBias,
+    dailyScoreLogs: data.dailyScoreLogs.slice(-300),
+    colorConvention: data.colorConvention,
+    fontScale: data.fontScale,
+    stockNotes: data.stockNotes,
+    tradePlans: data.tradePlans,
+  };
+  const blob = new Blob([JSON.stringify(safePayload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `stock-check-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** 匯入備份檔並合併到現有設定 */
+export function parseUserBackup(jsonText: string, current: LocalUserData): LocalUserData {
+  const parsed = JSON.parse(jsonText) as Partial<LocalUserData>;
+  return {
+    ...current,
+    watchlist: Array.isArray(parsed.watchlist)
+      ? Array.from(new Set(parsed.watchlist.filter((x): x is string => typeof x === 'string')))
+      : current.watchlist,
+    enabledSkills: Array.isArray(parsed.enabledSkills)
+      ? parsed.enabledSkills.filter((x): x is string => typeof x === 'string')
+      : current.enabledSkills,
+    weightMode:
+      parsed.weightMode === 'custom' || parsed.weightMode === 'dynamic' || parsed.weightMode === 'default'
+        ? parsed.weightMode
+        : current.weightMode,
+    customWeights:
+      parsed.customWeights && typeof parsed.customWeights === 'object'
+        ? { ...current.customWeights, ...parsed.customWeights }
+        : current.customWeights,
+    dynamicWeights:
+      parsed.dynamicWeights && typeof parsed.dynamicWeights === 'object'
+        ? { ...current.dynamicWeights, ...parsed.dynamicWeights }
+        : current.dynamicWeights,
+    evalHorizon:
+      parsed.evalHorizon === 1 || parsed.evalHorizon === 5 || parsed.evalHorizon === 20
+        ? parsed.evalHorizon
+        : current.evalHorizon,
+    marketBias:
+      parsed.marketBias === 'short'
+        ? 'short'
+        : parsed.marketBias === 'long'
+          ? 'long'
+          : current.marketBias,
+    dailyScoreLogs: Array.isArray(parsed.dailyScoreLogs)
+      ? parsed.dailyScoreLogs.slice(-300)
+      : current.dailyScoreLogs,
+    colorConvention:
+      parsed.colorConvention === 'us'
+        ? 'us'
+        : parsed.colorConvention === 'tw'
+          ? 'tw'
+          : current.colorConvention,
+    fontScale:
+      parsed.fontScale === 'large'
+        ? 'large'
+        : parsed.fontScale === 'normal'
+          ? 'normal'
+          : current.fontScale,
+    stockNotes:
+      parsed.stockNotes && typeof parsed.stockNotes === 'object'
+        ? { ...current.stockNotes, ...parsed.stockNotes }
+        : current.stockNotes,
+    tradePlans:
+      parsed.tradePlans && typeof parsed.tradePlans === 'object'
+        ? { ...current.tradePlans, ...parsed.tradePlans }
+        : current.tradePlans,
+  };
+}
