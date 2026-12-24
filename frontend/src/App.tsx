@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -18,7 +17,6 @@ import {
   LayoutGrid,
   Palette,
   PanelLeft,
-  RefreshCw,
   Search,
   Settings,
   Sliders,
@@ -198,7 +196,6 @@ export default function App() {
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [indicesExpanded, setIndicesExpanded] = useState(true);
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [watchlistSortBy, setWatchlistSortBy] = useState<
     'custom' | 'ai_score' | 'pct_1d' | 'pct_20d' | 'rsi14' | 'vol_ratio' | 'symbol'
@@ -275,7 +272,6 @@ export default function App() {
 
   const setTheme = (theme: ThemeId) => {
     setUserData((prev) => ({ ...prev, theme }));
-    setThemeMenuOpen(false);
   };
 
   const isShortMode = userData.marketBias === 'short';
@@ -1302,69 +1298,67 @@ export default function App() {
 
       {/* 右側主工作區 */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
-        {/* 極簡頂部 Header */}
+        {/* 極簡單行頂部 Header（全平台統一：左品牌+?狀態整合、右做多/做空切換） */}
         <header className="th-sidebar th-border sticky top-0 z-30 border-b backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2 sm:gap-x-3 sm:px-4 sm:py-2.5">
-            {/* 左側：品牌與當前頁面標題 */}
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
+            {/* 左側：品牌 ＋ 整合式 ? 狀態鈕（含迷你狀態點） ＋ 桌面版當前頁名 */}
             <div className="flex min-w-0 items-center gap-2">
               <div className="th-accent-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-sm sm:h-8 sm:w-8 lg:hidden">
                 <TrendingUp className="h-4 w-4" />
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                  <span className="th-text text-sm font-bold tracking-tight">Stock-Check</span>
-                  <InfoTooltip
-                    title="Stock-Check 版本資訊"
-                    meaning={`前端版本：build ${typeof __APP_GIT_HASH__ !== 'undefined' ? __APP_GIT_HASH__ : 'dev'}（建置於 ${typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : '-'}）。`}
-                    guide={`盤後資料更新：${dataFreshness ? dataFreshness.displayTime : '讀取中'}。若與最新發布時間不符，請關閉 PWA 重開或下拉重新整理兩次。`}
-                    align="left"
-                  />
-                  <span className="th-text-muted hidden text-xs sm:inline">/ {currentTabLabel}</span>
-                </div>
-                {dataFreshness && (
-                  <span
-                    title={dataFreshness.tooltip}
-                    className={`hidden w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-0.5 font-mono text-[0.6875rem] sm:inline-flex ${dataFreshness.badgeCls}`}
-                  >
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dataFreshness.dotCls}`} />
-                    <span>更新 {dataFreshness.displayTime}</span>
-                    {dataFreshness.statusTag && (
-                      <span className="font-sans font-semibold">· {dataFreshness.statusTag}</span>
-                    )}
-                  </span>
-                )}
+              <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+                <span className="th-text text-sm font-bold tracking-tight">Stock-Check</span>
+                {(() => {
+                  const statusDotCls =
+                    dataFreshness?.statusTag === '請更新'
+                      ? 'bg-rose-500'
+                      : dataFreshness?.statusTag === '偏舊' || isMarketBearish
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500';
+                  const regimeDesc = isMarketBearish
+                    ? marketRegime.twBelowMa20 &&
+                      marketRegime.vixClose != null &&
+                      marketRegime.vixClose > 25
+                      ? '⚠️ 大盤偏空警戒（加權跌破月線且 VIX > 25），建議切換「做空」或降低倉位。'
+                      : marketRegime.twBelowMa20
+                        ? '⚠️ 大盤偏空警戒（加權指數低於月線 MA20），建議留意避險或切換「做空」。'
+                        : `⚠️ 市場恐慌升溫（VIX=${marketRegime.vixClose?.toFixed(1)}），建議嚴守風控。`
+                    : '大盤環境正常順風（加權站穩月線且 VIX 穩定）。';
+                  const buildVer =
+                    typeof __APP_GIT_HASH__ !== 'undefined' ? __APP_GIT_HASH__ : 'dev';
+                  const buildTime =
+                    typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : '-';
+                  const dataTime = dataFreshness
+                    ? `${dataFreshness.displayTime}${dataFreshness.statusTag ? `（${dataFreshness.statusTag}）` : '（最新）'}`
+                    : '讀取中';
+                  return (
+                    <span className="relative inline-flex items-center">
+                      <InfoTooltip
+                        title="Stock-Check 系統與大盤狀態"
+                        meaning={`前端版本：build ${buildVer}（${buildTime}）｜盤後資料：${dataTime}。`}
+                        guide={regimeDesc}
+                        align="left"
+                      />
+                      <span
+                        className={`pointer-events-none -ml-0.5 h-1.5 w-1.5 rounded-full ${statusDotCls}`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  );
+                })()}
+                <span className="th-text-muted hidden text-xs sm:inline">/ {currentTabLabel}</span>
               </div>
             </div>
 
-          {/* 右側操作：大盤偏空柔和提示 ＋ 多空模式切換 ＋ 調色盤主題快選 ＋ 重新整理 */}
-          <div className="relative flex shrink-0 items-center gap-1 sm:gap-1.5">
-            {isMarketBearish && !isShortMode && (
-              <button
-                type="button"
-                onClick={() => handleSwitchBias('short')}
-                className="hidden items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/12 px-2.5 py-1.5 text-[0.75rem] font-semibold text-amber-400 transition hover:bg-amber-500/20 md:inline-flex"
-                title={
-                  marketRegime.twBelowMa20 && marketRegime.vixClose != null && marketRegime.vixClose > 25
-                    ? '加權指數跌破月線且 VIX > 25，點擊一鍵切換至空方模式'
-                    : marketRegime.twBelowMa20
-                      ? '加權指數目前低於月線 (MA20)，點擊一鍵切換至空方模式'
-                      : `VIX 恐慌指數偏高 (${marketRegime.vixClose?.toFixed(1)})，點擊一鍵切換至空方模式`
-                }
-              >
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">大盤偏空</span>
-              </button>
-            )}
-
-            {/* 多方 / 空方全域模式切換 */}
+            {/* 右側操作：僅保留多方 / 空方全域模式切換 */}
             <div
-              className="th-surface inline-flex items-center rounded-xl border p-0.5 text-[0.75rem]"
+              className="th-surface inline-flex shrink-0 items-center rounded-xl border p-0.5 text-[0.75rem]"
               title="切換全域多方／空方操作模式"
             >
               <button
                 type="button"
                 onClick={() => handleSwitchBias('long')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold whitespace-nowrap transition ${
                   !isShortMode
                     ? userData.colorConvention === 'tw'
                       ? 'bg-rose-500/20 text-rose-400'
@@ -1378,7 +1372,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleSwitchBias('short')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold whitespace-nowrap transition ${
                   isShortMode
                     ? userData.colorConvention === 'tw'
                       ? 'bg-emerald-500/20 text-emerald-400'
@@ -1390,99 +1384,8 @@ export default function App() {
                 <span>做空</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setThemeMenuOpen((v) => !v)}
-              className="th-surface th-text-sub inline-flex items-center gap-1.5 rounded-xl border p-1.5 text-xs font-medium transition hover:opacity-90 sm:px-2.5 sm:py-1.5"
-              title="切換主題"
-            >
-              <Palette className="h-4 w-4 text-[var(--accent)]" />
-              <span className="hidden sm:inline">主題</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void fetchAllData()}
-              className="th-surface th-text-sub rounded-xl border p-1.5 transition hover:opacity-90 sm:p-2"
-              title="重新整理盤後資料"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-[var(--accent)]' : ''}`} />
-            </button>
-
-            {/* 調色盤主題彈出選單 */}
-            {themeMenuOpen && (
-              <div className="th-surface th-border absolute top-11 right-0 z-50 w-60 rounded-2xl border p-2 shadow-2xl">
-                <div className="th-text-muted px-2 py-1 text-[0.75rem] font-semibold">
-                  選擇介面與 K 線圖主題
-                </div>
-                <div className="mt-1 space-y-1">
-                  {THEME_LIST.map((t) => {
-                    const active = userData.theme === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setTheme(t.id)}
-                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                          active ? 'th-accent-soft border' : 'th-surface-hover border border-transparent'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex -space-x-1">
-                            {t.swatches.map((hex, i) => (
-                              <span
-                                key={i}
-                                className="h-4 w-4 rounded-full border border-white/25"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </div>
-                          <div>
-                            <div className="th-text font-semibold">{t.name}</div>
-                            <div className="th-text-muted text-[0.6875rem]">{t.subtitle}</div>
-                          </div>
-                        </div>
-                        {active && <Check className="h-4 w-4 text-[var(--accent)]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
-          {/* 手機版專屬第二行極簡狀態列：頁面名稱 ＋ 更新時間 ＋ 大盤偏空提示，絕不擠壓第一行 */}
-          <div className="flex w-full items-center justify-between gap-2 sm:hidden">
-            <span className="th-text-muted truncate text-[0.75rem] font-medium">
-              {currentTabLabel}
-            </span>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {isMarketBearish && !isShortMode && (
-                <button
-                  type="button"
-                  onClick={() => handleSwitchBias('short')}
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-amber-400"
-                >
-                  <AlertTriangle className="h-3 w-3" />
-                  偏空
-                </button>
-              )}
-              {dataFreshness && (
-                <span
-                  title={dataFreshness.tooltip}
-                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] ${dataFreshness.badgeCls}`}
-                >
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dataFreshness.dotCls}`} />
-                  <span>{dataFreshness.displayTime.slice(5)}</span>
-                  {dataFreshness.statusTag && (
-                    <span className="font-sans font-semibold">· {dataFreshness.statusTag}</span>
-                  )}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
+        </header>
 
       {/* 主內容區 */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-5">
