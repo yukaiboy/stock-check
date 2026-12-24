@@ -1,11 +1,30 @@
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function getGitShortHash(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf-8' }).trim();
+  } catch {
+    return 'local';
+  }
+}
+
+function getTaipeiBuildTime(): string {
+  const now = new Date();
+  const tw = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  return tw.toISOString().slice(0, 19).replace('T', ' ');
+}
+
 export default defineConfig({
   // 使用相對路徑，確保部署到 GitHub Pages 子路徑（/repo-name/）完全正常
   base: './',
+  define: {
+    __APP_BUILD_TIME__: JSON.stringify(getTaipeiBuildTime()),
+    __APP_GIT_HASH__: JSON.stringify(getGitShortHash()),
+  },
   plugins: [
     react(),
     tailwindcss(),

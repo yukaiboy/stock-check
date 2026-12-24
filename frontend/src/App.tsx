@@ -60,6 +60,7 @@ import {
 import { StockDetailModal } from './components/StockDetailModal';
 import { IndexDetailModal } from './components/IndexDetailModal';
 import { AnalystPerformancePage } from './components/AnalystPerformancePage';
+import { InfoTooltip } from './components/InfoTooltip';
 
 type TabKey = 'picks' | 'screener' | 'watchlist' | 'performance' | 'settings';
 
@@ -1310,8 +1311,14 @@ export default function App() {
                 <TrendingUp className="h-4 w-4" />
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                   <span className="th-text text-sm font-bold tracking-tight">Stock-Check</span>
+                  <InfoTooltip
+                    title="Stock-Check 版本資訊"
+                    meaning={`前端版本：build ${typeof __APP_GIT_HASH__ !== 'undefined' ? __APP_GIT_HASH__ : 'dev'}（建置於 ${typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : '-'}）。`}
+                    guide={`盤後資料更新：${dataFreshness ? dataFreshness.displayTime : '讀取中'}。若與最新發布時間不符，請關閉 PWA 重開或下拉重新整理兩次。`}
+                    align="left"
+                  />
                   <span className="th-text-muted hidden text-xs sm:inline">/ {currentTabLabel}</span>
                 </div>
                 {dataFreshness && (

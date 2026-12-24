@@ -1,4 +1,9 @@
 export type Market = 'TW' | 'US';
+
+declare global {
+  const __APP_BUILD_TIME__: string;
+  const __APP_GIT_HASH__: string;
+}
 export type SignalType = 'bullish' | 'neutral' | 'bearish';
 export type ThemeId = 'midnight' | 'obsidian' | 'editorial' | 'emerald';
 export type ViewMode = 'cards' | 'table';
