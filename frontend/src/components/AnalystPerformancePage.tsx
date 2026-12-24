@@ -24,6 +24,7 @@ import {
   evaluateWatchlistAnalysts,
   getEffectiveWeights,
 } from '../utils/analystEval';
+import { getSemanticColors } from '../utils/colorScheme';
 import { InfoTooltip } from './InfoTooltip';
 
 interface AnalystPerformancePageProps {
@@ -179,6 +180,8 @@ export function AnalystPerformancePage({
       });
   }, [userData.dailyScoreLogs, effectiveLogDate, logSymbolFilter]);
 
+  const sem = getSemanticColors(userData.colorConvention);
+
   const formatPctClass = (pct: number) => {
     if (userData.colorConvention === 'tw') {
       return pct >= 0 ? 'th-price-up-tw' : 'th-price-down-tw';
@@ -333,17 +336,17 @@ export function AnalystPerformancePage({
                   <InfoTooltip
                     title="綜合方向命中率"
                     meaning={`綜合評分給出明確多空方向（≥${BULL_THRESHOLD} 看多或 ≤${BEAR_THRESHOLD} 看空）時，後續 T+N 實際漲跌方向符合的比例。`}
-                    guide="怎麼看：>55%（綠）代表策略具正向優勢；48%～55%（黃）普通；<48%（紅）建議切換週期或啟用動態權重。"
+                    guide={`怎麼看：>55%（${sem.posWord}）代表策略具正向優勢；48%～55%（黃）普通；<48%（${sem.negWord}）建議切換週期或啟用動態權重。`}
                     align="center"
                   />
                 </div>
                 <div
                   className={`mt-1 font-mono text-sm font-bold sm:text-base ${
                     (evalResult.overallHitRatePct ?? 0) >= 55
-                      ? 'text-emerald-400'
+                      ? sem.posText
                       : (evalResult.overallHitRatePct ?? 0) >= 48
-                        ? 'text-amber-400'
-                        : 'text-rose-400'
+                        ? sem.warnText
+                        : sem.negText
                   }`}
                 >
                   {evalResult.overallHitRatePct != null
@@ -407,7 +410,7 @@ export function AnalystPerformancePage({
                   <InfoTooltip
                     title="專科分析師準度排行榜"
                     meaning={`依過去 60 個交易日對你自選股的獨立命中率排序（命中標準：≥${BULL_THRESHOLD} 且上漲，或 ≤${BEAR_THRESHOLD} 且下跌；風控師已套用當日加權 MA20 與 VIX 大盤濾網）。`}
-                    guide="怎麼看：右上角為命中率（綠 ≥55% 優秀）；下方顯示目前權重 vs. 動態建議權重，綠字 +X% 代表近期準度與報酬兼優建議加權。"
+                    guide={`怎麼看：右上角為命中率（${sem.posWord} ≥55% 優秀）；下方顯示目前權重 vs. 動態建議權重，${sem.posWord}字 +X% 代表近期準度與報酬兼優建議加權。`}
                     align="left"
                   />
                 </div>
@@ -432,10 +435,10 @@ export function AnalystPerformancePage({
                             hitRate == null
                               ? 'th-text-muted'
                               : hitRate >= 55
-                                ? 'text-emerald-400'
+                                ? sem.posText
                                 : hitRate >= 48
-                                  ? 'text-amber-400'
-                                  : 'text-rose-400'
+                                  ? sem.warnText
+                                  : sem.negText
                           }`}
                         >
                           {hitRate != null ? `${hitRate}%` : '無歷史樣本'}
@@ -449,10 +452,10 @@ export function AnalystPerformancePage({
                             hitRate == null
                               ? 'bg-slate-500/40'
                               : hitRate >= 55
-                                ? 'bg-emerald-500'
+                                ? sem.posBg
                                 : hitRate >= 48
-                                  ? 'bg-amber-500'
-                                  : 'bg-rose-500'
+                                  ? sem.warnBg
+                                  : sem.negBg
                           }`}
                           style={{ width: `${Math.min(100, Math.max(8, hitRate ?? 50))}%` }}
                         />
@@ -502,16 +505,14 @@ export function AnalystPerformancePage({
                           <InfoTooltip
                             title="動態建議權重"
                             meaning="綜合該分析師的「方向命中率」與「偏多平均報酬」自動算出，並限制在 5%～45% 防過擬合。"
-                            guide="怎麼看：綠字 +X% 代表近期準度與報酬兼優建議加權；紅字 -X% 代表建議降權。"
+                            guide={`怎麼看：${sem.posWord}字 +X% 代表近期準度與報酬兼優建議加權；${sem.negWord}字 -X% 代表建議降權。`}
                             align="left"
                           />
                         </span>
                         {diffW !== 0 && (
                           <span
                             className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-semibold ${
-                              diffW > 0
-                                ? 'bg-emerald-500/15 text-emerald-400'
-                                : 'bg-rose-500/15 text-rose-400'
+                              diffW > 0 ? sem.posPill : sem.negPill
                             }`}
                           >
                             {diffW > 0 ? `+${diffW}%` : `${diffW}%`}
@@ -532,8 +533,8 @@ export function AnalystPerformancePage({
                   <span>自選股逐日驗證明細（{filteredRecords.length} 筆）</span>
                   <InfoTooltip
                     title="自選股逐日驗證明細"
-                    meaning="把每一檔自選股在該交易日的實際後續漲跌，與 5 位分析師當天的預判並排比對。"
-                    guide="怎麼看：綠「多✓/空✓」代表猜對方向、紅「多✕/空✕」代表猜反、「—」代表中性未表態；滑鼠移到格子上看原始分數。"
+                    meaning="把每一檔自選股在該交易日的實際後續漲跌，與各分析師當天的預判並排比對。"
+                    guide={`怎麼看：${sem.posWord}「多✓/空✓」代表猜對方向、${sem.negWord}「多✕/空✕」代表猜反、「—」代表中性未表態；滑鼠移到格子上看原始分數。`}
                     align="left"
                   />
                 </div>
@@ -637,15 +638,15 @@ export function AnalystPerformancePage({
                                 const ok = rec.futureReturnPct > 0;
                                 label = ok ? '多 ✓' : '多 ✕';
                                 cellCls = ok
-                                  ? 'bg-emerald-500/15 text-emerald-400 font-semibold'
-                                  : 'bg-rose-500/15 text-rose-400 font-semibold';
+                                  ? `${sem.posPill} font-semibold`
+                                  : `${sem.negPill} font-semibold`;
                                 tip = `${col.name}：${sc} 分（看多${ok ? '命中' : '反向'}）`;
                               } else if (sc <= BEAR_THRESHOLD) {
                                 const ok = rec.futureReturnPct < 0;
                                 label = ok ? '空 ✓' : '空 ✕';
                                 cellCls = ok
-                                  ? 'bg-emerald-500/15 text-emerald-400 font-semibold'
-                                  : 'bg-rose-500/15 text-rose-400 font-semibold';
+                                  ? `${sem.posPill} font-semibold`
+                                  : `${sem.negPill} font-semibold`;
                                 tip = `${col.name}：${sc} 分（看空${ok ? '命中' : '反向'}）`;
                               }
                             }
@@ -665,11 +666,11 @@ export function AnalystPerformancePage({
                             title={`綜合評分：${rec.overallScore} 分`}
                           >
                             {rec.isHit === true ? (
-                              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[0.6875rem] font-semibold text-emerald-400">
+                              <span className={`rounded-full px-2.5 py-0.5 text-[0.6875rem] font-semibold ${sem.posPill}`}>
                                 {rec.overallScore >= BULL_THRESHOLD ? '多' : '空'} ✓ ({rec.overallScore})
                               </span>
                             ) : rec.isHit === false ? (
-                              <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[0.6875rem] font-semibold text-rose-400">
+                              <span className={`rounded-full px-2.5 py-0.5 text-[0.6875rem] font-semibold ${sem.negPill}`}>
                                 {rec.overallScore >= BULL_THRESHOLD ? '多' : '空'} ✕ ({rec.overallScore})
                               </span>
                             ) : (

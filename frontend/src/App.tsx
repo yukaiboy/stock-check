@@ -49,6 +49,7 @@ import {
   saveUserData,
 } from './utils/storage';
 import { THEME_LIST, applyFontScaleToDocument, applyThemeToDocument } from './utils/themes';
+import { getSemanticColors } from './utils/colorScheme';
 import { type MarketRegime, computeLocalSkillAnalysis } from './utils/localAnalysis';
 import {
   DEFAULT_SKILLS_FALLBACK,
@@ -83,14 +84,23 @@ const INITIAL_FILTERS: ScreenerFilters = {
   sortBy: 'ai_score',
 };
 
-/** 精緻圓形評分進度環 */
-function ScoreRing({ score, signal }: { score: number; signal: string }) {
+/** 精緻圓形評分進度環（依台股/美股設定自動統一紅綠語義） */
+function ScoreRing({
+  score,
+  signal,
+  colorConvention,
+}: {
+  score: number;
+  signal: string;
+  colorConvention: 'tw' | 'us';
+}) {
   const clamped = Math.max(0, Math.min(100, score));
   const r = 17;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - clamped / 100);
+  const sem = getSemanticColors(colorConvention);
   const stroke =
-    signal === 'bullish' ? '#10b981' : signal === 'bearish' ? '#f43f5e' : '#f59e0b';
+    signal === 'bullish' ? sem.posHex : signal === 'bearish' ? sem.negHex : sem.warnHex;
 
   return (
     <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
@@ -275,6 +285,7 @@ export default function App() {
   };
 
   const isShortMode = userData.marketBias === 'short';
+  const sem = getSemanticColors(userData.colorConvention);
 
   /** 切換全域多空模式並自動聯動動態篩選條件 */
   const handleSwitchBias = (nextBias: MarketBias) => {
@@ -768,7 +779,11 @@ export default function App() {
               </div>
             </div>
 
-            <ScoreRing score={score} signal={signal} />
+            <ScoreRing
+              score={score}
+              signal={signal}
+              colorConvention={userData.colorConvention}
+            />
 
             <button
               type="button"
@@ -794,9 +809,7 @@ export default function App() {
             {s.market === 'TW' && s.inst_total != null && s.inst_total !== 0 && (
               <span
                 className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium ${
-                  s.inst_total > 0
-                    ? 'bg-rose-500/12 text-rose-500'
-                    : 'bg-emerald-500/12 text-emerald-500'
+                  s.inst_total > 0 ? sem.posPill : sem.negPill
                 }`}
               >
                 法人 {s.inst_total > 0 ? `+${s.inst_total}` : s.inst_total}張
@@ -825,7 +838,7 @@ export default function App() {
           <div className="th-border th-text-muted flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 border-t pt-2.5 font-mono text-[0.75rem]">
             {s.foreign_streak >= 3 && (
               <span
-                className={`whitespace-nowrap ${s.foreign_streak > 0 ? 'text-rose-500' : 'text-emerald-500'}`}
+                className={`whitespace-nowrap ${s.foreign_streak > 0 ? sem.posText : sem.negText}`}
                 title={`外資${s.foreign_streak > 0 ? '連買' : '連賣'} ${Math.abs(s.foreign_streak)} 天`}
               >
                 外資{s.foreign_streak > 0 ? '連買' : '連賣'} {Math.abs(s.foreign_streak)}天
@@ -840,10 +853,10 @@ export default function App() {
               <span
                 className={`whitespace-nowrap ${
                   s.chip_stage === 'accumulation'
-                    ? 'text-sky-500'
+                    ? 'text-sky-400'
                     : s.chip_stage === 'breakout'
-                      ? 'text-emerald-500'
-                      : 'text-rose-500'
+                      ? sem.posText
+                      : sem.negText
                 }`}
                 title={
                   s.chip_stage === 'accumulation'
@@ -910,7 +923,7 @@ export default function App() {
                   </span>
                 ) : (
                   <span
-                    className="font-semibold whitespace-nowrap text-emerald-400"
+                    className={`font-semibold whitespace-nowrap ${sem.negText}`}
                     title="空方防守停損位（優先取上方近端壓力：MA20 → 近20日高點 → 壓力價）"
                   >
                     空防 {getShortDefensePrice(s)}
@@ -1557,7 +1570,7 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 {isShortMode ? (
-                  <TrendingDown className="h-4 w-4 text-emerald-400" />
+                  <TrendingDown className={`h-4 w-4 ${sem.negText}`} />
                 ) : (
                   <Flame className="h-4 w-4 text-[var(--accent)]" />
                 )}
@@ -1567,7 +1580,7 @@ export default function App() {
                     : `台股每日精選 (${activeTwPicks.length})`}
                 </h2>
                 {isShortMode ? (
-                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[0.75rem] font-medium text-emerald-400">
+                  <span className={`rounded-md border px-2 py-0.5 text-[0.75rem] font-medium ${sem.negBadge}`}>
                     空方契合度排序（100 − 原分・含反向避險）
                   </span>
                 ) : (

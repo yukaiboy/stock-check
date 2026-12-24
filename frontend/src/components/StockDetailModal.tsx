@@ -36,6 +36,7 @@ import {
   computeWeightedNextDayForecast,
 } from '../utils/localAnalysis';
 import { applyWeightsToAnalysis, getEffectiveWeights } from '../utils/analystEval';
+import { type SemanticPalette, getSemanticColors } from '../utils/colorScheme';
 import { type BacktestStrategyId, runBacktest } from '../utils/kline';
 import { InfoTooltip } from './InfoTooltip';
 import { KlineChart } from './KlineChart';
@@ -65,25 +66,25 @@ const BACKTEST_STRATEGIES: Array<{ id: BacktestStrategyId; name: string; desc: s
 
 type MetricTone = 'good' | 'warn' | 'bad' | 'neutral';
 
-function toneClasses(tone: MetricTone) {
+function toneClasses(tone: MetricTone, sem: SemanticPalette) {
   switch (tone) {
     case 'good':
       return {
-        val: 'text-emerald-400',
-        badge: 'text-emerald-400/90',
-        border: 'border-emerald-500/30',
+        val: sem.posText,
+        badge: sem.posText,
+        border: sem.posBorder,
       };
     case 'warn':
       return {
-        val: 'text-amber-400',
-        badge: 'text-amber-400/90',
-        border: 'border-amber-500/30',
+        val: sem.warnText,
+        badge: sem.warnText,
+        border: sem.warnBorder,
       };
     case 'bad':
       return {
-        val: 'text-rose-400',
-        badge: 'text-rose-400/90',
-        border: 'border-rose-500/35',
+        val: sem.negText,
+        badge: sem.negText,
+        border: sem.negBorder,
       };
     default:
       return {
@@ -94,27 +95,24 @@ function toneClasses(tone: MetricTone) {
   }
 }
 
-function signalBadge(signal: string) {
+function signalBadge(signal: string, sem: SemanticPalette) {
   if (signal === 'bullish') {
-    return { label: '偏多關注', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+    return { label: '偏多關注', cls: sem.posBadge };
   }
   if (signal === 'bearish') {
-    return { label: '偏空警戒', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' };
+    return { label: '偏空警戒', cls: sem.negBadge };
   }
-  return { label: '中性觀望', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+  return { label: '中性觀望', cls: sem.warnBadge };
 }
 
-function outlookStyle(dir: OutlookDirection, colorConvention: 'tw' | 'us') {
-  const isTw = colorConvention === 'tw';
+function outlookStyle(dir: OutlookDirection, sem: SemanticPalette) {
   if (dir === 'up') {
     return {
       label: '看漲',
       fullLabel: '明日看漲',
-      badgeCls: isTw
-        ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
-        : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400',
-      barCls: isTw ? 'bg-rose-500' : 'bg-emerald-500',
-      textCls: isTw ? 'text-rose-400' : 'text-emerald-400',
+      badgeCls: sem.posBadge,
+      barCls: sem.posBg,
+      textCls: sem.posText,
       Icon: TrendingUp,
     };
   }
@@ -122,20 +120,18 @@ function outlookStyle(dir: OutlookDirection, colorConvention: 'tw' | 'us') {
     return {
       label: '看跌',
       fullLabel: '明日看跌',
-      badgeCls: isTw
-        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
-        : 'border-rose-500/40 bg-rose-500/15 text-rose-400',
-      barCls: isTw ? 'bg-emerald-500' : 'bg-rose-500',
-      textCls: isTw ? 'text-emerald-400' : 'text-rose-400',
+      badgeCls: sem.negBadge,
+      barCls: sem.negBg,
+      textCls: sem.negText,
       Icon: TrendingDown,
     };
   }
   return {
     label: '震盪',
     fullLabel: '明日震盪',
-    badgeCls: 'border-amber-500/40 bg-amber-500/15 text-amber-400',
-    barCls: 'bg-amber-500',
-    textCls: 'text-amber-400',
+    badgeCls: sem.warnBadge,
+    barCls: sem.warnBg,
+    textCls: sem.warnText,
     Icon: Minus,
   };
 }
@@ -219,6 +215,7 @@ export function StockDetailModal({
 
   const isInverseEtf = stock.symbol.endsWith('R') || stock.name.includes('反1');
   const isShortMode = userData.marketBias === 'short' && !isInverseEtf;
+  const sem = getSemanticColors(userData.colorConvention);
 
   // 交易計畫（盈虧比試算：無歷史自訂時，依目前多空模式自動帶入真實技術面支撐與壓力價）
   const savedPlan = userData.tradePlans[sKey];
@@ -662,7 +659,7 @@ export function StockDetailModal({
                     };
                   })(),
                 ].map((m) => {
-                  const tc = toneClasses(m.tone);
+                  const tc = toneClasses(m.tone, sem);
                   return (
                     <div
                       key={m.label}
@@ -769,7 +766,7 @@ export function StockDetailModal({
                         {
                           label: '策略總報酬',
                           val: `${backtestResult.totalReturnPct >= 0 ? '+' : ''}${backtestResult.totalReturnPct}%`,
-                          cls: backtestResult.totalReturnPct >= 0 ? 'text-rose-400' : 'text-emerald-400',
+                          cls: backtestResult.totalReturnPct >= 0 ? sem.posText : sem.negText,
                           meaning: '過去 3 年嚴格照此策略與停損／停利規則操作的累計複利報酬率。',
                           guide: '怎麼看：需與右側「買進持有對照」比較，若長期跑贏且回撤更小，代表該策略適合這檔個股。',
                           align: 'left' as const,
@@ -849,7 +846,7 @@ export function StockDetailModal({
                                 <td className="px-3 py-1.5 font-mono text-slate-200">{tr.exitPrice}</td>
                                 <td
                                   className={`px-3 py-1.5 text-right font-mono font-semibold ${
-                                    tr.returnPct >= 0 ? 'text-rose-400' : 'text-emerald-400'
+                                    tr.returnPct >= 0 ? sem.posText : sem.negText
                                   }`}
                                 >
                                   {tr.returnPct >= 0 ? `+${tr.returnPct}%` : `${tr.returnPct}%`}
@@ -980,7 +977,7 @@ export function StockDetailModal({
                           align="center"
                         />
                       </div>
-                      <div className="mt-1 font-mono text-base font-bold text-rose-400">
+                      <div className={`mt-1 font-mono text-base font-bold ${sem.negText}`}>
                         -{rrStats.estLoss.toLocaleString()}
                       </div>
                     </div>
@@ -994,7 +991,7 @@ export function StockDetailModal({
                           align="right"
                         />
                       </div>
-                      <div className="mt-1 font-mono text-base font-bold text-emerald-400">
+                      <div className={`mt-1 font-mono text-base font-bold ${sem.posText}`}>
                         +{rrStats.estGain.toLocaleString()}
                       </div>
                     </div>
@@ -1089,10 +1086,10 @@ export function StockDetailModal({
                             )}
                             <span
                               className={`rounded-full border px-2 py-0.5 text-[0.75rem] font-medium ${
-                                signalBadge(activeAnalysis.signal).cls
+                                signalBadge(activeAnalysis.signal, sem).cls
                               }`}
                             >
-                              {signalBadge(activeAnalysis.signal).label}
+                              {signalBadge(activeAnalysis.signal, sem).label}
                             </span>
                             <span className="text-xs text-slate-400">
                               支撐{' '}
@@ -1137,10 +1134,10 @@ export function StockDetailModal({
                             <span
                               className={`rounded-full border px-2 py-0.5 font-semibold ${
                                 mtfResult.resonance === 'bull_resonance'
-                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                                  ? sem.posBadge
                                   : mtfResult.resonance === 'bear_resonance'
-                                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
-                                    : 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                                    ? sem.negBadge
+                                    : sem.warnBadge
                               }`}
                             >
                               {mtfResult.resonanceLabel} ({mtfResult.score} 分)
@@ -1188,16 +1185,16 @@ export function StockDetailModal({
                           ].map((cell) => {
                             const dot =
                               cell.tone === 'good'
-                                ? 'bg-emerald-500'
+                                ? sem.posBg
                                 : cell.tone === 'bad'
-                                  ? 'bg-rose-500'
-                                  : 'bg-amber-500';
+                                  ? sem.negBg
+                                  : sem.warnBg;
                             const valCls =
                               cell.tone === 'good'
-                                ? 'text-emerald-400'
+                                ? sem.posText
                                 : cell.tone === 'bad'
-                                  ? 'text-rose-400'
-                                  : 'text-amber-400';
+                                  ? sem.negText
+                                  : sem.warnText;
                             return (
                               <div
                                 key={cell.layer}
@@ -1217,15 +1214,12 @@ export function StockDetailModal({
 
                     {/* 分析師明日多空預測看板（權重加權總結論 ＋ 所有分析師獨立預測） */}
                     {nextDayForecast && (() => {
-                      const mainStyle = outlookStyle(
-                        nextDayForecast.direction,
-                        userData.colorConvention
-                      );
+                      const mainStyle = outlookStyle(nextDayForecast.direction, sem);
                       const MainIcon = mainStyle.Icon;
-                      const upBarCls = outlookStyle('up', userData.colorConvention).barCls;
-                      const downBarCls = outlookStyle('down', userData.colorConvention).barCls;
-                      const upTextCls = outlookStyle('up', userData.colorConvention).textCls;
-                      const downTextCls = outlookStyle('down', userData.colorConvention).textCls;
+                      const upBarCls = outlookStyle('up', sem).barCls;
+                      const downBarCls = outlookStyle('down', sem).barCls;
+                      const upTextCls = outlookStyle('up', sem).textCls;
+                      const downTextCls = outlookStyle('down', sem).textCls;
 
                       return (
                         <div className="th-subtle rounded-2xl border p-4">
@@ -1319,7 +1313,7 @@ export function StockDetailModal({
                           {/* 下半部：所有分析師各自獨立明日預測 */}
                           <div className="mt-3 grid gap-2 sm:grid-cols-2">
                             {nextDayForecast.items.map((item) => {
-                              const st = outlookStyle(item.direction, userData.colorConvention);
+                              const st = outlookStyle(item.direction, sem);
                               const DirIcon = st.Icon;
                               return (
                                 <div
@@ -1372,7 +1366,7 @@ export function StockDetailModal({
 
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       {activeAnalysis.skill_reports.map((rep) => {
-                        const badge = signalBadge(rep.signal);
+                        const badge = signalBadge(rep.signal, sem);
                         return (
                           <div
                             key={rep.skill_id}
@@ -1418,11 +1412,11 @@ export function StockDetailModal({
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold ${
                           snap.chip_stage === 'breakout'
-                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                            ? sem.posBadge
                             : snap.chip_stage === 'accumulation'
                               ? 'border-sky-500/40 bg-sky-500/15 text-sky-400'
                               : snap.chip_stage === 'distribution'
-                                ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                                ? sem.negBadge
                                 : 'th-subtle th-text-sub'
                         }`}
                       >
@@ -1533,7 +1527,7 @@ export function StockDetailModal({
                         };
                       })(),
                     ].map((card) => {
-                      const tc = toneClasses(card.tone);
+                      const tc = toneClasses(card.tone, sem);
                       return (
                         <div key={card.label} className={`th-subtle rounded-xl border p-3 ${tc.border}`}>
                           <div className="th-text-muted flex items-center gap-1 text-[0.75rem]">
@@ -1659,12 +1653,12 @@ export function StockDetailModal({
                       const verdict = isDist
                         ? {
                             label: '派發警戒・一票否決',
-                            cls: 'border-rose-500/50 bg-rose-500/15 text-rose-400',
+                            cls: sem.negBadge,
                           }
                         : passCount === 5
                           ? {
                               label: '5/5 啟動觀察',
-                              cls: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400',
+                              cls: sem.posBadge,
                             }
                           : passCount === 4
                             ? {
@@ -1673,7 +1667,7 @@ export function StockDetailModal({
                               }
                             : {
                                 label: `${passCount}/5 先行觀望`,
-                                cls: 'border-amber-500/40 bg-amber-500/10 text-amber-400',
+                                cls: sem.warnBadge,
                               };
 
                       return (
@@ -1717,9 +1711,9 @@ export function StockDetailModal({
                                   <span
                                     className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-bold ${
                                       step.status === 'pass'
-                                        ? 'bg-emerald-500/20 text-emerald-400'
+                                        ? sem.posPill
                                         : step.status === 'danger'
-                                          ? 'bg-rose-500/25 text-rose-400'
+                                          ? sem.negPill
                                           : 'bg-amber-500/20 text-amber-400'
                                     }`}
                                   >
@@ -1737,10 +1731,10 @@ export function StockDetailModal({
                           </div>
 
                           <div className="th-border th-text-muted mt-3 border-t pt-2 text-[0.6875rem]">
-                            口訣：<strong className="text-emerald-400">5/5 啟動</strong> ·{' '}
+                            口訣：<strong className={sem.posText}>5/5 啟動</strong> ·{' '}
                             <strong className="text-sky-400">4/5 蓄勢</strong> ·{' '}
-                            <strong className="text-amber-400">≤3/5 觀望</strong> ·{' '}
-                            <strong className="text-rose-400">第5步紅✕否決</strong>
+                            <strong className={sem.warnText}>≤3/5 觀望</strong> ·{' '}
+                            <strong className={sem.negText}>第5步✕否決</strong>
                           </div>
                         </div>
                       );
@@ -1813,7 +1807,7 @@ export function StockDetailModal({
                     };
                   })(),
                 ].map((v) => {
-                  const tc = toneClasses(v.tone);
+                  const tc = toneClasses(v.tone, sem);
                   return (
                     <div
                       key={v.label}
@@ -1860,16 +1854,16 @@ export function StockDetailModal({
                         {recentChips.map((c) => (
                           <tr key={c.date} className="border-b border-slate-800/50 last:border-none">
                             <td className="py-1.5 pr-3 text-slate-300">{c.date}</td>
-                            <td className={`py-1.5 pr-3 text-right font-mono ${c.foreign >= 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                            <td className={`py-1.5 pr-3 text-right font-mono ${c.foreign >= 0 ? sem.posText : sem.negText}`}>
                               {c.foreign > 0 ? `+${c.foreign}` : c.foreign}
                             </td>
-                            <td className={`py-1.5 pr-3 text-right font-mono ${c.trust >= 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                            <td className={`py-1.5 pr-3 text-right font-mono ${c.trust >= 0 ? sem.posText : sem.negText}`}>
                               {c.trust > 0 ? `+${c.trust}` : c.trust}
                             </td>
-                            <td className={`py-1.5 pr-3 text-right font-mono ${c.dealer >= 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                            <td className={`py-1.5 pr-3 text-right font-mono ${c.dealer >= 0 ? sem.posText : sem.negText}`}>
                               {c.dealer > 0 ? `+${c.dealer}` : c.dealer}
                             </td>
-                            <td className={`py-1.5 text-right font-mono font-semibold ${c.total >= 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                            <td className={`py-1.5 text-right font-mono font-semibold ${c.total >= 0 ? sem.posText : sem.negText}`}>
                               {c.total > 0 ? `+${c.total}` : c.total}
                             </td>
                           </tr>
