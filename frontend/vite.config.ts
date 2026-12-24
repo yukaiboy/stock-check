@@ -31,6 +31,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         // 靜態 JSON 資料採用 NetworkFirst，確保每次打開能抓到最新盤後數據，離線也能看快取
         runtimeCaching: [
           {

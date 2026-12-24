@@ -723,12 +723,12 @@ export default function App() {
           setDragOverKey(null);
         }}
         onClick={() => setSelectedStock(s)}
-        className={`th-surface th-surface-hover group flex h-full cursor-pointer flex-col justify-between rounded-2xl border p-4 shadow-sm transition-all duration-150 ${
+        className={`th-surface th-surface-hover group flex h-full min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-150 sm:p-4 ${
           isDragging ? 'scale-[0.98] opacity-50' : ''
         } ${isDragOver ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent' : ''}`}
       >
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <div className="flex items-center gap-1.5">
               {sortable && (
                 <span
@@ -825,27 +825,29 @@ export default function App() {
         </div>
 
         <div className="mt-auto pt-3">
-          <div className="th-border th-text-muted flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t pt-2.5 font-mono text-[0.75rem]">
+          <div className="th-border th-text-muted flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 border-t pt-2.5 font-mono text-[0.75rem]">
             {s.foreign_streak >= 3 && (
               <span
-                className={s.foreign_streak > 0 ? 'text-rose-500' : 'text-emerald-500'}
+                className={`whitespace-nowrap ${s.foreign_streak > 0 ? 'text-rose-500' : 'text-emerald-500'}`}
                 title={`外資${s.foreign_streak > 0 ? '連買' : '連賣'} ${Math.abs(s.foreign_streak)} 天`}
               >
                 外資{s.foreign_streak > 0 ? '連買' : '連賣'} {Math.abs(s.foreign_streak)}天
               </span>
             )}
             {s.turnover_rate != null && (
-              <span title="當日換手率">換手 {s.turnover_rate.toFixed(2)}%</span>
+              <span className="whitespace-nowrap" title="當日換手率">
+                換手 {s.turnover_rate.toFixed(2)}%
+              </span>
             )}
             {s.chip_stage && s.chip_stage !== 'neutral' && (
               <span
-                className={
+                className={`whitespace-nowrap ${
                   s.chip_stage === 'accumulation'
                     ? 'text-sky-500'
                     : s.chip_stage === 'breakout'
                       ? 'text-emerald-500'
                       : 'text-rose-500'
-                }
+                }`}
                 title={
                   s.chip_stage === 'accumulation'
                     ? '低位吸籌蓄勢：換手衰減模型顯示主力仍在收集籌碼'
@@ -861,11 +863,13 @@ export default function App() {
                     : '派發'}
               </span>
             )}
-            <span title="RSI(14) 相對強弱指標">RSI {s.rsi14?.toFixed(1) ?? '-'}</span>
-            <span title="量比：當日成交量 / 60 日均量">
+            <span className="whitespace-nowrap" title="RSI(14) 相對強弱指標">
+              RSI {s.rsi14?.toFixed(1) ?? '-'}
+            </span>
+            <span className="whitespace-nowrap" title="量比：當日成交量 / 60 日均量">
               量比 {s.vol_ratio ? `${s.vol_ratio.toFixed(2)}x` : '-'}
             </span>
-            <span title="近 20 個交易日漲跌">
+            <span className="whitespace-nowrap" title="近 20 個交易日漲跌">
               20日 {s.pct_20d != null ? `${s.pct_20d > 0 ? '+' : ''}${s.pct_20d.toFixed(1)}%` : '-'}
             </span>
             {sortable ? (
@@ -902,26 +906,26 @@ export default function App() {
               isShortMode ? (
                 isInverseEtf(s) ? (
                   <span
-                    className="font-semibold text-[var(--accent)]"
+                    className="font-semibold whitespace-nowrap text-[var(--accent)]"
                     title="反向避險 ETF 以買進上漲為主，參考下方支撐作防守"
                   >
                     避險防守 {s.ai_analysis.support_price}
                   </span>
                 ) : (
                   <span
-                    className="font-semibold text-emerald-400"
+                    className="font-semibold whitespace-nowrap text-emerald-400"
                     title="空方防守停損位（優先取上方近端壓力：MA20 → 近20日高點 → 壓力價）"
                   >
                     空防 {getShortDefensePrice(s)}
                   </span>
                 )
               ) : (
-                <span className="font-semibold text-[var(--accent)]">
+                <span className="font-semibold whitespace-nowrap text-[var(--accent)]">
                   防守 {s.ai_analysis.support_price}
                 </span>
               )
             ) : (
-              <span>
+              <span className="whitespace-nowrap">
                 MA {s.ma_alignment === 'bullish' ? '多頭' : s.ma_alignment === 'bearish' ? '空頭' : '整理'}
               </span>
             )}
