@@ -44,7 +44,7 @@ export interface SkillReport {
 }
 
 export interface AiAnalysis {
-  mode: 'gemini_agent' | 'rule_fallback' | 'live_gemini';
+  mode: 'gemini_agent' | 'rule_fallback' | 'live_gemini' | 'live_openai';
   model: string;
   overall_score: number;
   signal: SignalType;
@@ -122,6 +122,12 @@ export interface StockSnapshot {
   vwma_breakout?: boolean;
   chip_stage?: 'accumulation' | 'breakout' | 'distribution' | 'neutral';
   turnover_estimated?: boolean;
+  mtf_month_trend?: 'bull' | 'neutral' | 'bear';
+  mtf_week_state?: 'pullback_ready' | 'overextended' | 'weak' | 'neutral';
+  mtf_day_trigger?: 'trigger_bull' | 'breakdown' | 'waiting' | 'neutral';
+  mtf_resonance?: 'bull_resonance' | 'bear_resonance' | 'pullback_wait' | 'conflict';
+  mtf_score?: number;
+  mtf_stop_price?: number | null;
   sparkline?: number[];
   matched_strategies: string[];
   quant_score: number;
@@ -258,6 +264,10 @@ export interface LocalUserData {
   dailyScoreLogs: DailyScoreLogEntry[];
   geminiApiKey: string;
   geminiModel: string;
+  aiProvider: 'gemini' | 'openai'; // 即時 AI 會診供應商：Gemini 原生 或 OpenAI 相容 API
+  openaiBaseUrl: string; // OpenAI 相容端點（如 https://api.openai.com/v1 或自建 proxy）
+  openaiApiKey: string;
+  openaiModel: string;
   colorConvention: 'tw' | 'us'; // tw: 紅漲綠跌, us: 綠漲紅跌
   theme: ThemeId;
   viewMode: ViewMode;

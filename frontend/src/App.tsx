@@ -826,9 +826,46 @@ export default function App() {
 
         <div className="mt-auto pt-3">
           <div className="th-border th-text-muted flex items-center justify-between border-t pt-2.5 font-mono text-[0.75rem]">
-            <span>RSI {s.rsi14?.toFixed(1) ?? '-'}</span>
-            <span>量比 {s.vol_ratio ? `${s.vol_ratio.toFixed(2)}x` : '-'}</span>
-            <span>
+            {s.foreign_streak >= 3 && (
+              <span
+                className={s.foreign_streak > 0 ? 'text-rose-500' : 'text-emerald-500'}
+                title={`外資${s.foreign_streak > 0 ? '連買' : '連賣'} ${Math.abs(s.foreign_streak)} 天`}
+              >
+                外資{s.foreign_streak > 0 ? '連買' : '連賣'} {Math.abs(s.foreign_streak)}天
+              </span>
+            )}
+            {s.turnover_rate != null && (
+              <span title="當日換手率">換手 {s.turnover_rate.toFixed(2)}%</span>
+            )}
+            {s.chip_stage && s.chip_stage !== 'neutral' && (
+              <span
+                className={
+                  s.chip_stage === 'accumulation'
+                    ? 'text-sky-500'
+                    : s.chip_stage === 'breakout'
+                      ? 'text-emerald-500'
+                      : 'text-rose-500'
+                }
+                title={
+                  s.chip_stage === 'accumulation'
+                    ? '低位吸籌蓄勢：換手衰減模型顯示主力仍在收集籌碼'
+                    : s.chip_stage === 'breakout'
+                      ? '真控盤突破觀察：籌碼高度鎖定且價格突破'
+                      : '高位派發警戒：高檔換手放大，主力出貨機率高'
+                }
+              >
+                {s.chip_stage === 'accumulation'
+                  ? '吸籌'
+                  : s.chip_stage === 'breakout'
+                    ? '突破'
+                    : '派發'}
+              </span>
+            )}
+            <span title="RSI(14) 相對強弱指標">RSI {s.rsi14?.toFixed(1) ?? '-'}</span>
+            <span title="量比：當日成交量 / 60 日均量">
+              量比 {s.vol_ratio ? `${s.vol_ratio.toFixed(2)}x` : '-'}
+            </span>
+            <span title="近 20 個交易日漲跌">
               20日 {s.pct_20d != null ? `${s.pct_20d > 0 ? '+' : ''}${s.pct_20d.toFixed(1)}%` : '-'}
             </span>
             {sortable ? (
@@ -1262,24 +1299,24 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 極簡頂部 Header */}
         <header className="th-sidebar th-border sticky top-0 z-30 border-b backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
             {/* 左側：品牌、當前頁面標題 ＋ 常駐資料更新時間與新鮮度燈號 */}
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="th-accent-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm lg:hidden">
                 <TrendingUp className="h-4 w-4" />
               </div>
-              <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2.5">
-                <div className="flex items-baseline gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                <div className="flex shrink-0 items-baseline gap-2 whitespace-nowrap">
                   <span className="th-text text-sm font-bold tracking-tight">Stock-Check</span>
-                  <span className="th-text-muted text-xs">/ {currentTabLabel}</span>
+                  <span className="th-text-muted truncate text-xs">/ {currentTabLabel}</span>
                 </div>
                 {dataFreshness && (
                   <span
                     title={dataFreshness.tooltip}
-                    className={`inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-0.5 font-mono text-[0.6875rem] ${dataFreshness.badgeCls}`}
+                    className={`inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-0.5 font-mono text-[0.6875rem] ${dataFreshness.badgeCls}`}
                   >
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dataFreshness.dotCls}`} />
-                    <span className="truncate">更新 {dataFreshness.displayTime}</span>
+                    <span>更新 {dataFreshness.displayTime}</span>
                     {dataFreshness.statusTag && (
                       <span className="font-sans font-semibold">· {dataFreshness.statusTag}</span>
                     )}
@@ -1304,7 +1341,7 @@ export default function App() {
                 }
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <span>大盤偏空</span>
+                <span className="hidden lg:inline">大盤偏空</span>
               </button>
             )}
 
@@ -1325,7 +1362,7 @@ export default function App() {
                 }`}
               >
                 <TrendingUp className="h-3.5 w-3.5" />
-                <span>做多</span>
+                <span className="hidden sm:inline">做多</span>
               </button>
               <button
                 type="button"
@@ -1339,7 +1376,7 @@ export default function App() {
                 }`}
               >
                 <TrendingDown className="h-3.5 w-3.5" />
-                <span>做空</span>
+                <span className="hidden sm:inline">做空</span>
               </button>
             </div>
 
@@ -2079,35 +2116,96 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Gemini API Key 設定 */}
+              {/* AI 會診 API 設定（Gemini 原生 / OpenAI 相容） */}
               <div className="th-surface rounded-2xl border p-4 shadow-sm">
                 <div className="th-text flex items-center gap-2 text-sm font-bold">
                   <KeyRound className="h-4 w-4 text-[var(--accent)]" />
-                  個人免費 Gemini API Key（選填，用於任意個股即時 AI 會診）
+                  個人 AI API Key（選填，用於任意個股即時 AI 會診）
                 </div>
                 <p className="th-text-muted mt-1 text-xs">
-                  此金鑰僅儲存在你的手機瀏覽器本地（localStorage），絕不會上傳至任何伺服器。
+                  此金鑰僅儲存在你的手機瀏覽器本地（localStorage），絕不會上傳至任何伺服器（直接傳你所選的 AI 供應商）。
                 </p>
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
-                  <input
-                    type="password"
-                    value={userData.geminiApiKey}
-                    onChange={(e) =>
-                      setUserData((prev) => ({ ...prev, geminiApiKey: e.target.value }))
-                    }
-                    placeholder="貼上你的 Gemini API Key"
-                    className="th-input rounded-xl border px-3 py-2 text-xs sm:col-span-2"
-                  />
-                  <input
-                    type="text"
-                    value={userData.geminiModel}
-                    onChange={(e) =>
-                      setUserData((prev) => ({ ...prev, geminiModel: e.target.value }))
-                    }
-                    placeholder="模型名稱（預設 gemini-helium）"
-                    className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
-                  />
+
+                {/* 供應商切換 */}
+                <div className="mt-3 flex gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setUserData((p) => ({ ...p, aiProvider: 'gemini' }))}
+                    className={`flex-1 rounded-xl border py-2 font-medium transition ${
+                      userData.aiProvider === 'gemini' ? 'th-accent-soft' : 'th-subtle th-text-sub'
+                    }`}
+                  >
+                    Gemini（免費）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUserData((p) => ({ ...p, aiProvider: 'openai' }))}
+                    className={`flex-1 rounded-xl border py-2 font-medium transition ${
+                      userData.aiProvider === 'openai' ? 'th-accent-soft' : 'th-subtle th-text-sub'
+                    }`}
+                  >
+                    OpenAI 相容 API
+                  </button>
                 </div>
+
+                {userData.aiProvider === 'gemini' ? (
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+                    <input
+                      type="password"
+                      value={userData.geminiApiKey}
+                      onChange={(e) =>
+                        setUserData((prev) => ({ ...prev, geminiApiKey: e.target.value }))
+                      }
+                      placeholder="貼上你的 Gemini API Key"
+                      className="th-input rounded-xl border px-3 py-2 text-xs sm:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      value={userData.geminiModel}
+                      onChange={(e) =>
+                        setUserData((prev) => ({ ...prev, geminiModel: e.target.value }))
+                      }
+                      placeholder="模型名稱（預設 gemini-helium）"
+                      className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 grid gap-2.5">
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      <input
+                        type="password"
+                        value={userData.openaiApiKey}
+                        onChange={(e) =>
+                          setUserData((prev) => ({ ...prev, openaiApiKey: e.target.value }))
+                        }
+                        placeholder="API Key（sk-... 或供應商金鑰）"
+                        className="th-input rounded-xl border px-3 py-2 text-xs sm:col-span-2"
+                      />
+                      <input
+                        type="text"
+                        value={userData.openaiModel}
+                        onChange={(e) =>
+                          setUserData((prev) => ({ ...prev, openaiModel: e.target.value }))
+                        }
+                        placeholder="模型名稱（預設 gpt-4o-mini）"
+                        className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
+                      />
+                    </div>
+                    <input
+                      type="url"
+                      value={userData.openaiBaseUrl}
+                      onChange={(e) =>
+                        setUserData((prev) => ({ ...prev, openaiBaseUrl: e.target.value }))
+                      }
+                      placeholder="Base URL（如 https://api.openai.com/v1、https://openrouter.ai/api/v1、http://localhost:11434/v1）"
+                      className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
+                    />
+                    <p className="th-text-muted text-[0.6875rem]">
+                      支援任何 OpenAI 相容端點：OpenAI、OpenRouter、Groq、Ollama、LM Studio、vLLM 等。
+                      部分供應商不支援 json_schema 結構化輸出，若解析失敗請改用支援 structured output 的模型。
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* 漲跌配色、字體大小與備份匯出 */}

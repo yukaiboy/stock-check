@@ -14,6 +14,10 @@ export const DEFAULT_USER_DATA: LocalUserData = {
   dailyScoreLogs: [],
   geminiApiKey: '',
   geminiModel: 'gemini-helium',
+  aiProvider: 'gemini',
+  openaiBaseUrl: 'https://api.openai.com/v1',
+  openaiApiKey: '',
+  openaiModel: 'gpt-4o-mini',
   colorConvention: 'tw',
   theme: 'midnight',
   viewMode: 'cards',
@@ -53,6 +57,16 @@ export function loadUserData(): LocalUserData {
         typeof parsed.geminiModel === 'string' && parsed.geminiModel
           ? parsed.geminiModel
           : 'gemini-helium',
+      aiProvider: parsed.aiProvider === 'openai' ? 'openai' : 'gemini',
+      openaiBaseUrl:
+        typeof parsed.openaiBaseUrl === 'string' && parsed.openaiBaseUrl
+          ? parsed.openaiBaseUrl
+          : 'https://api.openai.com/v1',
+      openaiApiKey: typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey : '',
+      openaiModel:
+        typeof parsed.openaiModel === 'string' && parsed.openaiModel
+          ? parsed.openaiModel
+          : 'gpt-4o-mini',
       colorConvention: parsed.colorConvention === 'us' ? 'us' : 'tw',
       theme: parsed.theme && VALID_THEMES.includes(parsed.theme) ? parsed.theme : 'midnight',
       viewMode: parsed.viewMode === 'table' ? 'table' : 'cards',

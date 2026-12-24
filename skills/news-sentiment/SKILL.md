@@ -2,7 +2,7 @@
 name: news-sentiment
 display_name: 新聞與題材分析師
 description: 根據個股近期新聞標題判斷市場情緒、產業題材熱度與潛在利空事件，避免踩到突發利空地雷。
-weight: 0.10
+weight: 0.08
 markets: [TW, US]
 ---
 

@@ -2,7 +2,7 @@
 name: dynamic-chip
 display_name: 動態籌碼與吸籌分析師
 description: 依據換手衰減動態籌碼模型（90% 籌碼集中度、獲利盤比例背離、籌碼穿透率、VWMA 5/13/34 粘合突破與高位雙峰派發），判斷主力真實吸籌、真假突破與逃頂風險。
-weight: 0.20
+weight: 0.18
 markets: [TW, US]
 ---
 

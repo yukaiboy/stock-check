@@ -2,7 +2,7 @@
 name: risk-manager
 display_name: 風險控管與綜合總評師
 description: 檢視短線乖離率、波動度、關鍵支撐與壓力價位，提出防守點位與風險警語，並統整各專科意見給出最終綜合評分。
-weight: 0.15
+weight: 0.12
 markets: [TW, US]
 ---
 

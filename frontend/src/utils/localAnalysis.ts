@@ -1,5 +1,6 @@
 import type {
   AiAnalysis,
+  KlinePoint,
   NextDayOutlook,
   NewsItem,
   OutlookDirection,
@@ -9,6 +10,209 @@ import type {
   StockSnapshot,
 } from '../types';
 import { BEAR_THRESHOLD, BULL_THRESHOLD } from './analystEval';
+
+export interface MultiTimeframeResult {
+  monthTrend: 'bull' | 'neutral' | 'bear';
+  weekState: 'pullback_ready' | 'overextended' | 'weak' | 'neutral';
+  dayTrigger: 'trigger_bull' | 'breakdown' | 'waiting' | 'neutral';
+  resonance: 'bull_resonance' | 'bear_resonance' | 'pullback_wait' | 'conflict';
+  score: number;
+  stopPrice: number | null;
+  monthLabel: string;
+  weekLabel: string;
+  dayLabel: string;
+  resonanceLabel: string;
+  comment: string;
+}
+
+function getIsoWeekKey(dateStr: string): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dateStr.slice(0, 7);
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/**
+ * 依歷史日 K 線重取樣計算「波段三屏多週期嵌套（月 K 戰略 → 週 K 戰役 → 日 K 戰術）」：
+ * 與後端 Python 演算法 100% 同步，並可套用於任一歷史日期做無前視偏誤回放。
+ */
+export function computeMultiTimeframeFromBars(bars: KlinePoint[]): MultiTimeframeResult {
+  if (bars.length < 30) {
+    return {
+      monthTrend: 'neutral',
+      weekState: 'neutral',
+      dayTrigger: 'neutral',
+      resonance: 'conflict',
+      score: 55,
+      stopPrice: null,
+      monthLabel: '箱體整理',
+      weekLabel: '週線震盪整理',
+      dayLabel: '日線中性整理',
+      resonanceLabel: '週期整理觀望',
+      comment: '歷史 K 線筆數不足 30 筆，維持中性觀望。',
+    };
+  }
+
+  // 1. 重取樣月 K（戰略層）
+  const monthCloses: number[] = [];
+  let curMonth = '';
+  for (const b of bars) {
+    const mk = b.date.slice(0, 7);
+    if (mk !== curMonth) {
+      curMonth = mk;
+      monthCloses.push(b.close);
+    } else {
+      monthCloses[monthCloses.length - 1] = b.close;
+    }
+  }
+  let monthTrend: 'bull' | 'neutral' | 'bear' = 'neutral';
+  if (monthCloses.length >= 6) {
+    const mClose = monthCloses[monthCloses.length - 1];
+    const m5Arr = monthCloses.slice(-5);
+    const m10Arr = monthCloses.slice(-Math.min(10, monthCloses.length));
+    const mMa5 = m5Arr.reduce((a, c) => a + c, 0) / m5Arr.length;
+    const mMa10 = m10Arr.reduce((a, c) => a + c, 0) / m10Arr.length;
+    if (mClose > mMa5 && mMa5 >= mMa10 * 0.99) monthTrend = 'bull';
+    else if (mClose < mMa5 && mMa5 < mMa10) monthTrend = 'bear';
+  }
+
+  // 2. 重取樣週 K（戰役層）
+  const weekBars: Array<{ close: number; volume: number }> = [];
+  let curWeek = '';
+  for (const b of bars) {
+    const wk = getIsoWeekKey(b.date);
+    if (wk !== curWeek) {
+      curWeek = wk;
+      weekBars.push({ close: b.close, volume: b.volume });
+    } else {
+      const last = weekBars[weekBars.length - 1];
+      last.close = b.close;
+      last.volume += b.volume;
+    }
+  }
+  let weekState: 'pullback_ready' | 'overextended' | 'weak' | 'neutral' = 'neutral';
+  if (weekBars.length >= 12) {
+    const wLast = weekBars[weekBars.length - 1];
+    const w5 = weekBars.slice(-5);
+    const w10 = weekBars.slice(-10);
+    const w20 = weekBars.slice(-Math.min(20, weekBars.length));
+    const wMa5 = w5.reduce((a, c) => a + c.close, 0) / w5.length;
+    const wMa10 = w10.reduce((a, c) => a + c.close, 0) / w10.length;
+    const wMa20 = w20.reduce((a, c) => a + c.close, 0) / w20.length;
+    const wVma5 = w5.reduce((a, c) => a + c.volume, 0) / w5.length;
+    const wBias5 = wMa5 > 0 ? ((wLast.close - wMa5) / wMa5) * 100 : 0;
+    const wBias10 = wMa10 > 0 ? ((wLast.close - wMa10) / wMa10) * 100 : 0;
+
+    if (wLast.close < wMa20 && wMa5 < wMa20) {
+      weekState = 'weak';
+    } else if (wBias5 > 8 || wBias10 > 14) {
+      weekState = 'overextended';
+    } else if (
+      (wLast.close >= wMa20 * 0.98 || wMa5 >= wMa20) &&
+      wBias5 >= -3.5 &&
+      wBias5 <= 4.5 &&
+      (wVma5 <= 0 || wLast.volume <= wVma5 * 1.45)
+    ) {
+      weekState = 'pullback_ready';
+    }
+  }
+
+  // 3. 日 K 戰術層（動能衰竭 → 異動 → 二次確認）
+  const last = bars[bars.length - 1];
+  const prev = bars[bars.length - 2];
+  const recent5 = bars.slice(-5);
+  const prev4 = bars.slice(-5, -1);
+  const dLow5 = Math.min(...recent5.map((b) => b.low));
+  const dPrev4Low = prev4.length > 0 ? Math.min(...prev4.map((b) => b.low)) : dLow5;
+  const dMa5 = recent5.reduce((a, c) => a + c.close, 0) / recent5.length;
+  const recent20 = bars.slice(-20);
+  const dVma20 = recent20.reduce((a, c) => a + c.volume, 0) / recent20.length;
+
+  let dayTrigger: 'trigger_bull' | 'breakdown' | 'waiting' | 'neutral' = 'neutral';
+  const notNewLow = last.low >= dPrev4Low * 0.995;
+  const isBullCandle = last.close > last.open && last.close > prev.close;
+  if (isBullCandle && notNewLow && last.close >= dMa5 * 0.995) {
+    dayTrigger = 'trigger_bull';
+  } else if (last.close < dPrev4Low && last.close < dMa5) {
+    dayTrigger = 'breakdown';
+  } else if (monthTrend === 'bull' && last.close < dMa5 && (dVma20 <= 0 || last.volume < dVma20 * 1.2)) {
+    dayTrigger = 'waiting';
+  }
+
+  // 4. 綜合三屏共振評分
+  let score = 55;
+  if (monthTrend === 'bull') score += 15;
+  else if (monthTrend === 'bear') score -= 18;
+
+  if (weekState === 'pullback_ready') score += 14;
+  else if (weekState === 'overextended') score -= 8;
+  else if (weekState === 'weak') score -= 14;
+
+  if (dayTrigger === 'trigger_bull') score += 12;
+  else if (dayTrigger === 'breakdown') score -= 12;
+
+  let resonance: 'bull_resonance' | 'bear_resonance' | 'pullback_wait' | 'conflict' = 'conflict';
+  if (monthTrend === 'bull' && weekState === 'pullback_ready' && dayTrigger === 'trigger_bull') {
+    score += 6;
+    resonance = 'bull_resonance';
+  } else if (monthTrend === 'bear' && weekState === 'weak' && dayTrigger === 'breakdown') {
+    score -= 6;
+    resonance = 'bear_resonance';
+  } else if (monthTrend === 'bull' && (weekState === 'pullback_ready' || dayTrigger === 'waiting')) {
+    resonance = 'pullback_wait';
+  }
+
+  score = Math.max(15, Math.min(95, Math.round(score)));
+  const stopPrice = dLow5 > 0 ? Number((dLow5 * 0.995).toFixed(2)) : null;
+
+  const monthLabel =
+    monthTrend === 'bull' ? '多頭大潮' : monthTrend === 'bear' ? '空頭逆潮' : '箱體整理';
+  const weekLabel =
+    weekState === 'pullback_ready'
+      ? '縮量良性回踩就位'
+      : weekState === 'overextended'
+        ? '遠離均線追高警戒'
+        : weekState === 'weak'
+          ? '週線破位偏空'
+          : '週線震盪整理';
+  const dayLabel =
+    dayTrigger === 'trigger_bull'
+      ? '止跌二次確認觸發'
+      : dayTrigger === 'breakdown'
+        ? '日線破位走空'
+        : dayTrigger === 'waiting'
+          ? '回調釋放中（鷹式等待）'
+          : '日線中性整理';
+  const resonanceLabel =
+    resonance === 'bull_resonance'
+      ? '三屏多頭共振'
+      : resonance === 'bear_resonance'
+        ? '三屏空頭共振'
+        : resonance === 'pullback_wait'
+          ? '大週期多・等日線觸發'
+          : '週期打架・鷹式觀望';
+
+  const comment =
+    `月 K 戰略【${monthLabel}】、週 K 戰役【${weekLabel}】、日 K 戰術【${dayLabel}】` +
+    (stopPrice != null ? `；戰術結構防守參考 ${stopPrice}（嚴禁虧損中升級週期）。` : '。');
+
+  return {
+    monthTrend,
+    weekState,
+    dayTrigger,
+    resonance,
+    score,
+    stopPrice,
+    monthLabel,
+    weekLabel,
+    dayLabel,
+    resonanceLabel,
+    comment,
+  };
+}
 
 export interface MarketRegime {
   twBelowMa20?: boolean;
@@ -30,7 +234,8 @@ export function computeLocalSkillAnalysis(
   snapshot: StockSnapshot,
   newsItems: NewsItem[] = [],
   skills: SkillManifestItem[] = [],
-  marketRegime?: MarketRegime
+  marketRegime?: MarketRegime,
+  klineBars?: KlinePoint[]
 ): AiAnalysis {
   const close = snapshot.close;
   const ma20 = snapshot.ma20 ?? close;
@@ -188,13 +393,65 @@ export function computeLocalSkillAnalysis(
   }
   riskScore = Math.max(15, Math.min(92, riskScore));
 
+  // 7. 多週期共振（波段三屏：月 K 戰略 → 週 K 戰役 → 日 K 戰術）
+  let mtfScore = snapshot.mtf_score ?? 55;
+  let mtfComment = '';
+  if (klineBars && klineBars.length >= 30) {
+    const mtfRes = computeMultiTimeframeFromBars(klineBars);
+    mtfScore = mtfRes.score;
+    mtfComment = mtfRes.comment;
+  } else if (snapshot.mtf_score != null) {
+    const mLabel =
+      snapshot.mtf_month_trend === 'bull'
+        ? '多頭大潮'
+        : snapshot.mtf_month_trend === 'bear'
+          ? '空頭逆潮'
+          : '箱體整理';
+    const wLabel =
+      snapshot.mtf_week_state === 'pullback_ready'
+        ? '縮量良性回踩就位'
+        : snapshot.mtf_week_state === 'overextended'
+          ? '遠離均線追高警戒'
+          : snapshot.mtf_week_state === 'weak'
+            ? '週線破位偏空'
+            : '週線震盪整理';
+    const dLabel =
+      snapshot.mtf_day_trigger === 'trigger_bull'
+        ? '止跌二次確認觸發'
+        : snapshot.mtf_day_trigger === 'breakdown'
+          ? '日線破位走空'
+          : snapshot.mtf_day_trigger === 'waiting'
+            ? '回調釋放中（鷹式等待）'
+            : '日線中性整理';
+    mtfComment =
+      `月 K 戰略【${mLabel}】、週 K 戰役【${wLabel}】、日 K 戰術【${dLabel}】` +
+      (snapshot.mtf_stop_price != null
+        ? `；戰術結構防守參考 ${snapshot.mtf_stop_price}（嚴禁虧損中升級週期）。`
+        : '。');
+  } else {
+    // 舊資料尚未重跑爬蟲且未載入 K 線時，以 MA120/MA60/MA20/MA5 快速推估三屏結構
+    const ma120 = snapshot.ma120 ?? ma60;
+    let est = 55;
+    if (close > ma60 && ma60 >= ma120 * 0.99) est += 14;
+    else if (close < ma60 && ma60 < ma120) est -= 16;
+    if (bias20 >= -3 && bias20 <= 5 && close >= ma60) est += 12;
+    else if (bias20 > 10) est -= 8;
+    else if (close < ma20 && ma20 < ma60) est -= 12;
+    if ((snapshot.pct_1d ?? 0) > 0 && close >= (snapshot.ma5 ?? close) * 0.995) est += 8;
+    else if ((snapshot.pct_1d ?? 0) < -1.5 && close < (snapshot.ma5 ?? close)) est -= 8;
+    mtfScore = Math.max(15, Math.min(95, Math.round(est)));
+    mtfComment =
+      `依多均線層級（MA5/MA20/MA60/MA120）推估波段三屏結構，評分 ${mtfScore} 分；點進個股詳情可即時展開完整月／週／日三屏共振檢視。`;
+  }
+
   const fallbackMeta: Array<{ id: string; display_name: string; weight: number }> = [
-    { id: 'trend-momentum', display_name: '趨勢與動能分析師', weight: 0.25 },
-    { id: 'dynamic-chip', display_name: '動態籌碼與吸籌分析師', weight: 0.2 },
+    { id: 'trend-momentum', display_name: '趨勢與動能分析師', weight: 0.2 },
+    { id: 'dynamic-chip', display_name: '動態籌碼與吸籌分析師', weight: 0.18 },
+    { id: 'multi-timeframe', display_name: '多週期共振分析師', weight: 0.15 },
     { id: 'chip-flow', display_name: '籌碼與資金流分析師', weight: 0.15 },
-    { id: 'fundamental-value', display_name: '基本面估值分析師', weight: 0.15 },
-    { id: 'risk-manager', display_name: '風險控管與綜合總評師', weight: 0.15 },
-    { id: 'news-sentiment', display_name: '新聞與題材分析師', weight: 0.1 },
+    { id: 'fundamental-value', display_name: '基本面估值分析師', weight: 0.12 },
+    { id: 'risk-manager', display_name: '風險控管與綜合總評師', weight: 0.12 },
+    { id: 'news-sentiment', display_name: '新聞與題材分析師', weight: 0.08 },
   ];
 
   const activeSkills =
@@ -208,6 +465,7 @@ export function computeLocalSkillAnalysis(
       `收盤 ${close}，均線呈現${maText}，RSI(14)=${rsi.toFixed(1)}、量比 ${volRatio.toFixed(2)} 倍。`,
     ],
     'dynamic-chip': [dcScore, dcComment],
+    'multi-timeframe': [mtfScore, mtfComment],
     'chip-flow': [chipScore, chipComment],
     'fundamental-value': [fundScore, fundComment],
     'news-sentiment': [newsScore, newsComment],
@@ -355,6 +613,8 @@ function buildLocalReason(
     }
     case 'news-sentiment':
       return '依近期消息與題材熱度判讀，明日情緒面偏向中性震盪。';
+    case 'multi-timeframe':
+      return `依月／週／日三屏多週期嵌套共振判讀，明日偏向${dirWord}（嚴守小週期結構防守）。`;
     default:
       return `依最新量化指標評估，明日走勢偏向${dirWord}。`;
   }
@@ -370,9 +630,10 @@ export function computeWeightedNextDayForecast(
   snapshot: StockSnapshot,
   effectiveWeights: Record<string, number>,
   allSkills: SkillManifestItem[],
-  marketRegime?: MarketRegime
+  marketRegime?: MarketRegime,
+  klineBars?: KlinePoint[]
 ): WeightedNextDayForecast {
-  const localBaseline = computeLocalSkillAnalysis(snapshot, [], allSkills, marketRegime);
+  const localBaseline = computeLocalSkillAnalysis(snapshot, [], allSkills, marketRegime, klineBars);
   const reportById = new Map<string, SkillReport>();
   for (const r of localBaseline.skill_reports) {
     reportById.set(r.skill_id, r);
@@ -389,7 +650,10 @@ export function computeWeightedNextDayForecast(
           display_name: r.display_name,
         }));
 
-  const isGeminiMode = rawAnalysis.mode === 'live_gemini' || rawAnalysis.mode === 'gemini_agent';
+  const isGeminiMode =
+    rawAnalysis.mode === 'live_gemini' ||
+    rawAnalysis.mode === 'live_openai' ||
+    rawAnalysis.mode === 'gemini_agent';
 
   const items: AnalystNextDayItem[] = catalog.map((sk) => {
     const rep = reportById.get(sk.id);

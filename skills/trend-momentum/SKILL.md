@@ -2,7 +2,7 @@
 name: trend-momentum
 display_name: 趨勢與動能分析師
 description: 專注於均線排列、MACD、KD、RSI、布林通道與量價突破結構，評估個股的多空趨勢與短中期動能強弱。
-weight: 0.25
+weight: 0.20
 markets: [TW, US]
 ---
 

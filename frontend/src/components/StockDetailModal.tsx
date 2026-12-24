@@ -32,6 +32,7 @@ import { runLiveSkillAnalysis } from '../utils/geminiLive';
 import {
   type MarketRegime,
   computeLocalSkillAnalysis,
+  computeMultiTimeframeFromBars,
   computeWeightedNextDayForecast,
 } from '../utils/localAnalysis';
 import { applyWeightsToAnalysis, getEffectiveWeights } from '../utils/analystEval';
@@ -276,10 +277,11 @@ export function StockDetailModal({
   const computedLocalAnalysis = useMemo(() => {
     if (liveAnalysis || detail?.ai_analysis || stock.ai_analysis) return null;
     if (!isWatched) return null;
-    return computeLocalSkillAnalysis(snap, newsList, skills, marketRegime);
+    return computeLocalSkillAnalysis(snap, newsList, skills, marketRegime, detail?.kline);
   }, [
     liveAnalysis,
     detail?.ai_analysis,
+    detail?.kline,
     stock.ai_analysis,
     isWatched,
     snap,
@@ -287,6 +289,11 @@ export function StockDetailModal({
     skills,
     marketRegime,
   ]);
+
+  const mtfResult = useMemo(() => {
+    if (!detail?.kline || detail.kline.length < 30) return null;
+    return computeMultiTimeframeFromBars(detail.kline);
+  }, [detail?.kline]);
 
   const rawAnalysis =
     liveAnalysis || detail?.ai_analysis || stock.ai_analysis || computedLocalAnalysis;
@@ -304,9 +311,10 @@ export function StockDetailModal({
       snap,
       effectiveWeights,
       skills,
-      marketRegime
+      marketRegime,
+      detail?.kline
     );
-  }, [rawAnalysis, snap, effectiveWeights, skills, marketRegime]);
+  }, [rawAnalysis, snap, effectiveWeights, skills, marketRegime, detail?.kline]);
 
   const weightModeLabel =
     userData.weightMode === 'dynamic'
@@ -380,8 +388,10 @@ export function StockDetailModal({
     try {
       const chosen = skills.filter((s) => selectedSkillIds.includes(s.id));
       const result = await runLiveSkillAnalysis({
-        apiKey: userData.geminiApiKey,
-        model: userData.geminiModel,
+        apiKey: userData.aiProvider === 'openai' ? userData.openaiApiKey : userData.geminiApiKey,
+        model: userData.aiProvider === 'openai' ? userData.openaiModel : userData.geminiModel,
+        provider: userData.aiProvider,
+        baseUrl: userData.openaiBaseUrl,
         snapshot: snap,
         news: newsList,
         skills: chosen,
@@ -1009,7 +1019,7 @@ export function StockDetailModal({
                     <h3 className="th-text text-sm font-bold">多專科 Agent Skill 會診面板</h3>
                     {activeAnalysis && (
                       <span className="th-subtle th-text-sub rounded border px-2 py-0.5 text-[0.6875rem]">
-                        {activeAnalysis.mode === 'live_gemini'
+                        {activeAnalysis.mode === 'live_gemini' || activeAnalysis.mode === 'live_openai'
                           ? `即時 AI (${activeAnalysis.model})`
                           : activeAnalysis.mode === 'gemini_agent'
                             ? `每日排程 AI (${activeAnalysis.model})`
@@ -1107,6 +1117,102 @@ export function StockDetailModal({
                         </div>
                       </div>
                     </div>
+
+                    {/* 波段三屏多週期嵌套（月 K 戰略 → 週 K 戰役 → 日 K 戰術）三燈號儀表板 */}
+                    {mtfResult && (
+                      <div className="th-subtle rounded-2xl border p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="th-text flex items-center gap-1.5 text-xs font-bold">
+                            <Activity className="h-4 w-4 text-[var(--accent)]" />
+                            <span>多週期三屏共振（月 K → 週 K → 日 K）</span>
+                            <InfoTooltip
+                              title="多週期三屏嵌套系統"
+                              meaning="大週期借空間、小週期控風險：月 K 定大趨勢、週 K 等縮量良性回踩、日 K 見證止跌二次確認。"
+                              guide="怎麼看：三燈全綠為最高盈虧比共振點；月週偏多但日線未企穩屬「鷹式等待」；嚴禁在虧損中升級週期硬扛。"
+                              align="left"
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[0.6875rem]">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 font-semibold ${
+                                mtfResult.resonance === 'bull_resonance'
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                                  : mtfResult.resonance === 'bear_resonance'
+                                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                                    : 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                              }`}
+                            >
+                              {mtfResult.resonanceLabel} ({mtfResult.score} 分)
+                            </span>
+                            {mtfResult.stopPrice != null && (
+                              <span className="th-text-muted font-mono">
+                                戰術防守 {mtfResult.stopPrice}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          {[
+                            {
+                              layer: '戰略層・月 K',
+                              val: mtfResult.monthLabel,
+                              tone:
+                                mtfResult.monthTrend === 'bull'
+                                  ? 'good'
+                                  : mtfResult.monthTrend === 'bear'
+                                    ? 'bad'
+                                    : 'warn',
+                            },
+                            {
+                              layer: '戰役層・週 K',
+                              val: mtfResult.weekLabel,
+                              tone:
+                                mtfResult.weekState === 'pullback_ready'
+                                  ? 'good'
+                                  : mtfResult.weekState === 'weak'
+                                    ? 'bad'
+                                    : 'warn',
+                            },
+                            {
+                              layer: '戰術層・日 K',
+                              val: mtfResult.dayLabel,
+                              tone:
+                                mtfResult.dayTrigger === 'trigger_bull'
+                                  ? 'good'
+                                  : mtfResult.dayTrigger === 'breakdown'
+                                    ? 'bad'
+                                    : 'warn',
+                            },
+                          ].map((cell) => {
+                            const dot =
+                              cell.tone === 'good'
+                                ? 'bg-emerald-500'
+                                : cell.tone === 'bad'
+                                  ? 'bg-rose-500'
+                                  : 'bg-amber-500';
+                            const valCls =
+                              cell.tone === 'good'
+                                ? 'text-emerald-400'
+                                : cell.tone === 'bad'
+                                  ? 'text-rose-400'
+                                  : 'text-amber-400';
+                            return (
+                              <div
+                                key={cell.layer}
+                                className="th-surface flex items-center justify-between rounded-xl border px-3 py-2"
+                              >
+                                <span className="th-text-muted text-[0.75rem]">{cell.layer}</span>
+                                <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${valCls}`}>
+                                  <span className={`h-2 w-2 rounded-full ${dot}`} />
+                                  {cell.val}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* 分析師明日多空預測看板（權重加權總結論 ＋ 所有分析師獨立預測） */}
                     {nextDayForecast && (() => {
@@ -1289,7 +1395,7 @@ export function StockDetailModal({
                   </div>
                 ) : (
                   <div className="mt-4 rounded-xl border border-dashed border-slate-700 p-5 text-center text-xs text-slate-400">
-                    此標的今日未進入排程精選前 15 名。只要至「設定 & Skills」填寫個人免費 Gemini API Key，即可點擊右上角「即時 AI 會診」！
+                    此標的今日未進入排程精選前 15 名。只要至「設定 & Skills」填寫 Gemini 或 OpenAI 相容 API Key，即可點擊右上角「即時 AI 會診」！
                   </div>
                 )}
               </div>

@@ -112,6 +112,132 @@ def compute_consecutive_buy_days(values: list[float | int | None]) -> int:
     return streak * direction
 
 
+def compute_multi_timeframe_signals(df: pd.DataFrame) -> dict[str, Any]:
+    """依 3 年日 K 重取樣計算波段三屏（月 K 戰略 → 週 K 戰役 → 日 K 戰術）多週期共振指標。"""
+    if df.empty or len(df) < 30:
+        return {
+            "mtf_month_trend": "neutral",
+            "mtf_week_state": "neutral",
+            "mtf_day_trigger": "neutral",
+            "mtf_resonance": "conflict",
+            "mtf_score": 55,
+            "mtf_stop_price": None,
+        }
+
+    work = df[["date", "open", "high", "low", "close", "volume"]].copy()
+    work["dt"] = pd.to_datetime(work["date"], errors="coerce")
+    work = work.dropna(subset=["dt"]).set_index("dt").sort_index()
+    if len(work) < 30:
+        return {
+            "mtf_month_trend": "neutral",
+            "mtf_week_state": "neutral",
+            "mtf_day_trigger": "neutral",
+            "mtf_resonance": "conflict",
+            "mtf_score": 55,
+            "mtf_stop_price": None,
+        }
+
+    # 1. 戰略層（月 K：定趨勢）
+    monthly = work.resample("ME").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+    ).dropna(subset=["close"])
+    m_trend = "neutral"
+    if len(monthly) >= 6:
+        m_close = float(monthly["close"].iloc[-1])
+        m_ma5 = float(monthly["close"].tail(5).mean())
+        m_ma10 = float(monthly["close"].tail(min(10, len(monthly))).mean())
+        if m_close > m_ma5 and m_ma5 >= m_ma10 * 0.99:
+            m_trend = "bull"
+        elif m_close < m_ma5 and m_ma5 < m_ma10:
+            m_trend = "bear"
+
+    # 2. 戰役層（週 K：等良性回踩、戒加速追高）
+    weekly = work.resample("W-FRI").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+    ).dropna(subset=["close"])
+    w_state = "neutral"
+    if len(weekly) >= 12:
+        w_close = float(weekly["close"].iloc[-1])
+        w_ma5 = float(weekly["close"].tail(5).mean())
+        w_ma10 = float(weekly["close"].tail(10).mean())
+        w_ma20 = float(weekly["close"].tail(min(20, len(weekly))).mean())
+        w_bias5 = ((w_close - w_ma5) / w_ma5 * 100.0) if w_ma5 > 0 else 0.0
+        w_bias10 = ((w_close - w_ma10) / w_ma10 * 100.0) if w_ma10 > 0 else 0.0
+        w_vol = float(weekly["volume"].iloc[-1])
+        w_vma5 = float(weekly["volume"].tail(5).mean())
+
+        if w_close < w_ma20 and w_ma5 < w_ma20:
+            w_state = "weak"
+        elif w_bias5 > 8.0 or w_bias10 > 14.0:
+            w_state = "overextended"
+        elif (w_close >= w_ma20 * 0.98 or w_ma5 >= w_ma20) and -3.5 <= w_bias5 <= 4.5 and (w_vma5 <= 0 or w_vol <= w_vma5 * 1.45):
+            w_state = "pullback_ready"
+
+    # 3. 戰術層（日 K：見證衰竭 → 異動 → 二次確認）
+    recent5 = work.tail(5)
+    last_row = work.iloc[-1]
+    prev_row = work.iloc[-2]
+    d_close = float(last_row["close"])
+    d_open = float(last_row["open"])
+    d_prev_close = float(prev_row["close"])
+    d_low5 = float(recent5["low"].min())
+    d_prev4_low = float(work.iloc[-5:-1]["low"].min()) if len(work) >= 5 else d_low5
+    d_vol = float(last_row["volume"])
+    d_vma20 = float(work["volume"].tail(20).mean())
+    d_ma5 = float(work["close"].tail(5).mean())
+
+    d_trigger = "neutral"
+    not_new_low = float(last_row["low"]) >= d_prev4_low * 0.995
+    is_bull_candle = d_close > d_open and d_close > d_prev_close
+    if is_bull_candle and not_new_low and d_close >= d_ma5 * 0.995:
+        d_trigger = "trigger_bull"
+    elif d_close < d_prev4_low and d_close < d_ma5:
+        d_trigger = "breakdown"
+    elif m_trend == "bull" and d_close < d_ma5 and (d_vma20 <= 0 or d_vol < d_vma20 * 1.2):
+        d_trigger = "waiting"
+
+    # 4. 綜合三屏共振評分（中性 55 起點）
+    score = 55
+    if m_trend == "bull":
+        score += 15
+    elif m_trend == "bear":
+        score -= 18
+
+    if w_state == "pullback_ready":
+        score += 14
+    elif w_state == "overextended":
+        score -= 8
+    elif w_state == "weak":
+        score -= 14
+
+    if d_trigger == "trigger_bull":
+        score += 12
+    elif d_trigger == "breakdown":
+        score -= 12
+
+    resonance = "conflict"
+    if m_trend == "bull" and w_state == "pullback_ready" and d_trigger == "trigger_bull":
+        score += 6
+        resonance = "bull_resonance"
+    elif m_trend == "bear" and w_state == "weak" and d_trigger == "breakdown":
+        score -= 6
+        resonance = "bear_resonance"
+    elif m_trend == "bull" and (w_state == "pullback_ready" or d_trigger == "waiting"):
+        resonance = "pullback_wait"
+
+    score = max(15, min(95, int(round(score))))
+    stop_price = round(d_low5 * 0.995, 2) if d_low5 > 0 else None
+
+    return {
+        "mtf_month_trend": m_trend,
+        "mtf_week_state": w_state,
+        "mtf_day_trigger": d_trigger,
+        "mtf_resonance": resonance,
+        "mtf_score": score,
+        "mtf_stop_price": stop_price,
+    }
+
+
 def extract_latest_snapshot(
     symbol: str,
     name: str,
@@ -191,6 +317,8 @@ def extract_latest_snapshot(
         foreign_streak = compute_consecutive_buy_days([c.get("foreign") for c in chips_history])
         trust_streak = compute_consecutive_buy_days([c.get("trust") for c in chips_history])
 
+    mtf = compute_multi_timeframe_signals(df)
+
     return {
         "symbol": symbol,
         "name": name,
@@ -250,5 +378,11 @@ def extract_latest_snapshot(
         "vwma_breakout": bool((dynamic_chip or {}).get("vwma_breakout", False)),
         "chip_stage": (dynamic_chip or {}).get("chip_stage", "neutral"),
         "turnover_estimated": bool((dynamic_chip or {}).get("turnover_estimated", True)),
+        "mtf_month_trend": mtf["mtf_month_trend"],
+        "mtf_week_state": mtf["mtf_week_state"],
+        "mtf_day_trigger": mtf["mtf_day_trigger"],
+        "mtf_resonance": mtf["mtf_resonance"],
+        "mtf_score": mtf["mtf_score"],
+        "mtf_stop_price": mtf["mtf_stop_price"],
         "sparkline": [round(float(v), 2) for v in df["close"].tail(20).dropna().tolist()],
     }

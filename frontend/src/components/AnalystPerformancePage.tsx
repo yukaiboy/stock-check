@@ -585,6 +585,7 @@ export function AnalystPerformancePage({
                       <th className="px-2.5 py-2 text-right">實際 T+{evalResult.horizon}</th>
                       <th className="px-2 py-2 text-center" title="趨勢與動能分析師">趨勢</th>
                       <th className="px-2 py-2 text-center" title="動態籌碼與吸籌分析師">動態籌碼</th>
+                      <th className="px-2 py-2 text-center" title="多週期共振分析師">多週期</th>
                       <th className="px-2 py-2 text-center" title="籌碼與資金流分析師">法人流</th>
                       <th className="px-2 py-2 text-center" title="基本面估值分析師">基本面</th>
                       <th className="px-2 py-2 text-center" title="風險控管與綜合總評師">風控</th>
@@ -596,6 +597,7 @@ export function AnalystPerformancePage({
                       const analystCols: Array<{ id: string; name: string }> = [
                         { id: 'trend-momentum', name: '趨勢' },
                         { id: 'dynamic-chip', name: '動態籌碼' },
+                        { id: 'multi-timeframe', name: '多週期' },
                         { id: 'chip-flow', name: '法人流' },
                         { id: 'fundamental-value', name: '基本面' },
                         { id: 'risk-manager', name: '風控' },

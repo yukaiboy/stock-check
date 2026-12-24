@@ -9,6 +9,7 @@ import type {
   StockDetailData,
 } from '../types';
 import { calcKdSeries, calcMacdSeries, calcSmaSeries, calcVwmaSeries } from './kline';
+import { computeMultiTimeframeFromBars } from './localAnalysis';
 
 /** 統一多空判定門檻：≥65 明確看多、≤42 明確看空、43～64 中性觀望 */
 export const BULL_THRESHOLD = 65;
@@ -55,12 +56,13 @@ export const DEFAULT_SKILLS_FALLBACK: Array<{
   display_name: string;
   weight: number;
 }> = [
-  { id: 'trend-momentum', display_name: '趨勢與動能分析師', weight: 0.25 },
-  { id: 'dynamic-chip', display_name: '動態籌碼與吸籌分析師', weight: 0.2 },
+  { id: 'trend-momentum', display_name: '趨勢與動能分析師', weight: 0.2 },
+  { id: 'dynamic-chip', display_name: '動態籌碼與吸籌分析師', weight: 0.18 },
+  { id: 'multi-timeframe', display_name: '多週期共振分析師', weight: 0.15 },
   { id: 'chip-flow', display_name: '籌碼與資金流分析師', weight: 0.15 },
-  { id: 'fundamental-value', display_name: '基本面估值分析師', weight: 0.15 },
-  { id: 'risk-manager', display_name: '風險控管與綜合總評師', weight: 0.15 },
-  { id: 'news-sentiment', display_name: '新聞與題材分析師', weight: 0.1 },
+  { id: 'fundamental-value', display_name: '基本面估值分析師', weight: 0.12 },
+  { id: 'risk-manager', display_name: '風險控管與綜合總評師', weight: 0.12 },
+  { id: 'news-sentiment', display_name: '新聞與題材分析師', weight: 0.08 },
 ];
 
 function scoreToSignal(score: number): SignalType {
@@ -389,12 +391,17 @@ export function evaluateWatchlistAnalysts(
       if (histVix != null && histVix > 25) riskScore -= 8;
       riskScore = Math.max(15, Math.min(92, riskScore));
 
-      // 6. 新聞（歷史無新聞資料，中性 52 不計入方向樣本）
+      // 6. 多週期共振（僅取截至當日 i 的歷史日 K，零前視偏誤重取樣月／週／日三屏）
+      const mtfSliceStart = Math.max(0, i - 250);
+      const mtfScore = computeMultiTimeframeFromBars(bars.slice(mtfSliceStart, i + 1)).score;
+
+      // 7. 新聞（歷史無新聞資料，中性 52 不計入方向樣本）
       const newsScore = 52;
 
       const skillScores: Record<string, number> = {
         'trend-momentum': trendScore,
         'dynamic-chip': dcScore,
+        'multi-timeframe': mtfScore,
         'chip-flow': chipScore,
         'fundamental-value': fundScore,
         'risk-manager': riskScore,

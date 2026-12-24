@@ -193,6 +193,14 @@ def _build_prompt(
             "vwma_breakout": snapshot.get("vwma_breakout"),
             "chip_stage": snapshot.get("chip_stage"),
         },
+        "multi_timeframe": {
+            "month_trend": snapshot.get("mtf_month_trend"),
+            "week_state": snapshot.get("mtf_week_state"),
+            "day_trigger": snapshot.get("mtf_day_trigger"),
+            "resonance": snapshot.get("mtf_resonance"),
+            "mtf_score": snapshot.get("mtf_score"),
+            "tactical_stop_price": snapshot.get("mtf_stop_price"),
+        },
         "matched_quant_strategies": snapshot.get("matched_strategies", []),
         "market_regime": market_regime or {},
     }
@@ -391,12 +399,34 @@ def fallback_rule_analysis(
             f"{'，且出現 VWMA(5/13/34) 粘合突破訊號。' if snapshot.get('vwma_breakout') else '。'}"
         )
 
+    # 7. 多週期共振分析師分數（波段三屏：月 K 戰略 → 週 K 戰役 → 日 K 戰術）
+    mtf_score = int(snapshot.get("mtf_score") or 55)
+    m_label = {"bull": "多頭大潮", "bear": "空頭逆潮", "neutral": "箱體整理"}.get(
+        str(snapshot.get("mtf_month_trend") or "neutral"), "箱體整理"
+    )
+    w_label = {
+        "pullback_ready": "縮量良性回踩就位",
+        "overextended": "遠離均線追高警戒",
+        "weak": "週線破位偏空",
+        "neutral": "週線震盪整理",
+    }.get(str(snapshot.get("mtf_week_state") or "neutral"), "週線震盪整理")
+    d_label = {
+        "trigger_bull": "止跌二次確認觸發",
+        "breakdown": "日線破位走空",
+        "waiting": "回調釋放中（鷹式等待）",
+        "neutral": "日線中性整理",
+    }.get(str(snapshot.get("mtf_day_trigger") or "neutral"), "日線中性整理")
+    mtf_stop = snapshot.get("mtf_stop_price")
+    stop_hint = f"；戰術結構防守參考 {mtf_stop}（嚴禁虧損中升級週期）。" if mtf_stop else "。"
+    mtf_comment = f"月 K 戰略【{m_label}】、週 K 戰役【{w_label}】、日 K 戰術【{d_label}】{stop_hint}"
+
     by_id = {
         "trend-momentum": (
             trend_score,
             f"收盤 {close}，均線呈現{snapshot.get('ma_alignment')}結構，RSI(14)={rsi:.1f}、量比 {vol_ratio:.2f} 倍。",
         ),
         "dynamic-chip": (dc_score, dc_comment),
+        "multi-timeframe": (mtf_score, mtf_comment),
         "chip-flow": (chip_score, chip_comment),
         "news-sentiment": (news_score, news_comment),
         "fundamental-value": (fund_score, fund_comment),

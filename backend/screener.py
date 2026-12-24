@@ -31,6 +31,11 @@ STRATEGIES = [
         "name": "動態籌碼吸籌初篩",
         "description": "90% 動態籌碼集中度 < 10%、獲利盤 70%～90% 且近 30 日漲幅 <= 20%，或出現 VWMA(5/13/34) 粘合穿透突破。",
     },
+    {
+        "id": "multi_timeframe_resonance",
+        "name": "多週期三屏共振回踩",
+        "description": "月 K 戰略多頭 ＋ 週 K 縮量良性回踩就位 ＋ 日 K 止跌二次確認觸發，大週期借空間、小週期控風險。",
+    },
 ]
 
 
@@ -119,6 +124,18 @@ def evaluate_stock_strategies(snap: dict[str, Any]) -> tuple[list[str], int]:
 
     if snap.get("chip_stage") == "distribution":
         score -= 18  # 高位雙峰/放量低穿透率派發警戒扣分
+
+    # 策略 6：多週期三屏共振回踩（月 K 多頭 ＋ 週 K 良性回踩 ＋ 日 K 企穩觸發）
+    if (
+        snap.get("mtf_resonance") == "bull_resonance"
+        or (
+            snap.get("mtf_month_trend") == "bull"
+            and snap.get("mtf_week_state") == "pullback_ready"
+            and (snap.get("mtf_score") or 0) >= 75
+        )
+    ):
+        matched.append("多週期三屏共振回踩")
+        score += 20
 
     # 細部加減分（用於同策略內排序）
     if snap.get("ma_alignment") == "bullish":

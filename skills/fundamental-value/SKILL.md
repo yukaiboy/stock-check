@@ -2,7 +2,7 @@
 name: fundamental-value
 display_name: 基本面估值分析師
 description: 評估本益比（PE）、股價淨值比（PB）與現金殖利率，判斷目前股價處於低估、合理還是偏貴區間。
-weight: 0.15
+weight: 0.12
 markets: [TW, US]
 ---
 
