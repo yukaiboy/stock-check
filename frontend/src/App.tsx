@@ -50,9 +50,7 @@ import {
 } from './utils/analystEval';
 import { InfoTooltip } from './components/InfoTooltip';
 import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
-import { QuickSearchModal } from './components/QuickSearchModal';
 import { StockCard } from './components/StockCard';
-import { StockCompareModal } from './components/StockCompareModal';
 import {
   calcPositionPnl,
   evaluatePriceAlert,
@@ -66,6 +64,12 @@ const StockDetailModal = lazy(() =>
 );
 const IndexDetailModal = lazy(() =>
   import('./components/IndexDetailModal').then((m) => ({ default: m.IndexDetailModal }))
+);
+const QuickSearchModal = lazy(() =>
+  import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
+);
+const StockCompareModal = lazy(() =>
+  import('./components/StockCompareModal').then((m) => ({ default: m.StockCompareModal }))
 );
 const AnalystPerformancePage = lazy(() =>
   import('./components/AnalystPerformancePage').then((m) => ({
@@ -123,6 +127,9 @@ export default function App() {
   const [watchlistHealthFilter, setWatchlistHealthFilter] = useState<
     'ALL' | 'BULL' | 'FLAT' | 'BEAR' | 'WARN' | 'ALERT' | 'HOLDING'
   >('ALL');
+  const [activeGroupId, setActiveGroupId] = useState<string>('ALL');
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [indicesExpanded, setIndicesExpanded] = useState(true);
@@ -576,10 +583,17 @@ export default function App() {
   );
 
   const displayedWatchedStocks = useMemo(() => {
+    const activeGroup =
+      activeGroupId === 'ALL'
+        ? null
+        : userData.watchlistGroups.find((g) => g.id === activeGroupId) || null;
+    const groupScoped = activeGroup
+      ? watchedStocks.filter((s) => activeGroup.keys.includes(stockKey(s)))
+      : watchedStocks;
     const base =
       watchlistHealthFilter === 'ALL'
-        ? watchedStocks
-        : watchedStocks.filter((s) => {
+        ? groupScoped
+        : groupScoped.filter((s) => {
             const key = stockKey(s);
             const rawScore = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
             if (watchlistHealthFilter === 'BULL') return rawScore >= 65;
@@ -625,7 +639,44 @@ export default function App() {
     userData.tradePlans,
     userData.marketBias,
     userData.positions,
+    activeGroupId,
+    userData.watchlistGroups,
   ]);
+
+  const toggleWatchlistGroupMember = (groupId: string, key: string) => {
+    setUserData((prev) => ({
+      ...prev,
+      watchlistGroups: prev.watchlistGroups.map((g) => {
+        if (g.id !== groupId) return g;
+        const exists = g.keys.includes(key);
+        return {
+          ...g,
+          keys: exists ? g.keys.filter((k) => k !== key) : [...g.keys, key],
+        };
+      }),
+    }));
+  };
+
+  const handleCreateWatchlistGroup = () => {
+    const name = newGroupName.trim();
+    if (!name) return;
+    const id = `grp_${Date.now()}`;
+    setUserData((prev) => ({
+      ...prev,
+      watchlistGroups: [...prev.watchlistGroups, { id, name, keys: [] }],
+    }));
+    setNewGroupName('');
+    setAddingGroup(false);
+    setActiveGroupId(id);
+  };
+
+  const handleDeleteWatchlistGroup = (groupId: string) => {
+    setUserData((prev) => ({
+      ...prev,
+      watchlistGroups: prev.watchlistGroups.filter((g) => g.id !== groupId),
+    }));
+    if (activeGroupId === groupId) setActiveGroupId('ALL');
+  };
 
   const toggleCompareStock = (s: StockSnapshot) => {
     const key = stockKey(s);
@@ -1659,6 +1710,92 @@ export default function App() {
                 </div>
               </div>
 
+              {/* 自選股標籤式分類群組膠囊列 */}
+              {watchedStocks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveGroupId('ALL')}
+                    className={`rounded-full border px-2.5 py-1 font-medium transition ${
+                      activeGroupId === 'ALL' ? 'th-accent-btn border-transparent' : 'th-surface th-text-sub hover:opacity-85'
+                    }`}
+                  >
+                    全部 ({watchedStocks.length})
+                  </button>
+                  {userData.watchlistGroups.map((g) => {
+                    const count = watchedStocks.filter((s) => g.keys.includes(stockKey(s))).length;
+                    const active = activeGroupId === g.id;
+                    return (
+                      <div
+                        key={g.id}
+                        className={`inline-flex items-center rounded-full border transition ${
+                          active ? 'th-accent-btn border-transparent' : 'th-surface th-text-sub hover:opacity-85'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveGroupId(g.id)}
+                          className="px-2.5 py-1 font-medium"
+                        >
+                          {g.name} ({count})
+                        </button>
+                        {userData.watchlistGroups.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteWatchlistGroup(g.id)}
+                            className="pr-2 text-[0.75rem] opacity-65 hover:opacity-100"
+                            title={`刪除「${g.name}」群組`}
+                            aria-label={`刪除 ${g.name}`}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {addingGroup ? (
+                    <div className="inline-flex items-center gap-1">
+                      <input
+                        value={newGroupName}
+                        onChange={(e) => setNewGroupName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleCreateWatchlistGroup();
+                          if (e.key === 'Escape') setAddingGroup(false);
+                        }}
+                        placeholder="群組名稱..."
+                        autoFocus
+                        className="th-input th-text w-28 rounded-full border px-2.5 py-1 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCreateWatchlistGroup}
+                        className="th-accent-btn rounded-full px-2.5 py-1 text-xs font-semibold"
+                      >
+                        建立
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingGroup(false);
+                          setNewGroupName('');
+                        }}
+                        className="th-subtle th-text-muted rounded-full border px-2 py-1 text-xs"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAddingGroup(true)}
+                      className="th-subtle th-text-muted rounded-full border border-dashed px-2.5 py-1 font-medium hover:opacity-90"
+                    >
+                      + 新增群組
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* 我的持股總損益與產業集中度彙總條（有填寫持股紀錄時自動出現） */}
               {portfolioSummary && (
                 <div className="th-surface space-y-2 rounded-2xl border px-4 py-3 text-xs shadow-sm">
@@ -1942,38 +2079,42 @@ export default function App() {
         </div>
       )}
 
-      {/* 多股並排 PK 比較視窗 */}
+      {/* 多股並排 PK 比較視窗（懶載入） */}
       {compareModalOpen && comparedStocks.length >= 2 && (
-        <StockCompareModal
-          stocks={comparedStocks}
-          watchlist={userData.watchlist}
-          colorConvention={userData.colorConvention}
-          getDisplayScore={getDisplayScore}
-          formatPctClass={formatPctClass}
-          onRemoveStock={(k) => {
-            setCompareKeys((prev) => {
-              const next = prev.filter((x) => x !== k);
-              if (next.length < 2) setCompareModalOpen(false);
-              return next;
-            });
-          }}
-          onOpenStock={(s) => openStockModal(s, comparedStocks)}
-          onToggleWatch={toggleWatch}
-          onClose={() => setCompareModalOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <StockCompareModal
+            stocks={comparedStocks}
+            watchlist={userData.watchlist}
+            colorConvention={userData.colorConvention}
+            getDisplayScore={getDisplayScore}
+            formatPctClass={formatPctClass}
+            onRemoveStock={(k) => {
+              setCompareKeys((prev) => {
+                const next = prev.filter((x) => x !== k);
+                if (next.length < 2) setCompareModalOpen(false);
+                return next;
+              });
+            }}
+            onOpenStock={(s) => openStockModal(s, comparedStocks)}
+            onToggleWatch={toggleWatch}
+            onClose={() => setCompareModalOpen(false)}
+          />
+        </Suspense>
       )}
 
-      {/* 全站極速查股彈窗（快捷鍵 /） */}
+      {/* 全站極速查股彈窗（快捷鍵 /，懶載入） */}
       {quickSearchOpen && (
-        <QuickSearchModal
-          stocks={screener}
-          watchlist={userData.watchlist}
-          getDisplayScore={getDisplayScore}
-          formatPctClass={formatPctClass}
-          onSelectStock={(s, list) => openStockModal(s, list)}
-          onToggleWatch={toggleWatch}
-          onClose={() => setQuickSearchOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <QuickSearchModal
+            stocks={screener}
+            watchlist={userData.watchlist}
+            getDisplayScore={getDisplayScore}
+            formatPctClass={formatPctClass}
+            onSelectStock={(s, list) => openStockModal(s, list)}
+            onToggleWatch={toggleWatch}
+            onClose={() => setQuickSearchOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* 指數 3 年走勢詳情 Modal（懶載入） */}
@@ -2039,6 +2180,7 @@ export default function App() {
                 tradeJournal: [...prev.tradeJournal, entry].slice(-300),
               }))
             }
+            onToggleWatchlistGroup={toggleWatchlistGroupMember}
             isCompared={compareKeys.includes(stockKey(selectedStock))}
             onToggleCompare={() => toggleCompareStock(selectedStock)}
             onClose={() => setSelectedStock(null)}

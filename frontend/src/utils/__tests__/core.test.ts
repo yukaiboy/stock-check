@@ -17,11 +17,14 @@ import {
 } from '../localAnalysis';
 import { calcRiskRewardStats, deriveSmartPlanLevels, isInverseEtfSymbol } from '../tradePlan';
 import {
+  buildNormalizedReturnSeries,
+  buildTradeJournalCsv,
   calcPositionPnl,
   computeMarketBreadth,
   computeSectorRotation,
   evaluatePriceAlert,
   formatWatchlistTextReport,
+  summarizeMonthlyJournal,
   summarizePortfolio,
   summarizeTradeJournal,
 } from '../marketAnalytics';
@@ -471,5 +474,70 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(report).toContain('Stock-Check 自選股盤後戰報');
     expect(report).toContain('偏空警戒');
     expect(report).toContain('產業集中提醒：半導體');
+  });
+
+  it('多股歸一化疊圖、月度覆盤統計、CSV BOM 匯出與自選群組同步碼皆正確運作', () => {
+    const klineMap = {
+      TW_2330: [
+        { date: '2026-12-01', open: 100, high: 102, low: 99, close: 100, volume: 1000 },
+        { date: '2026-12-02', open: 100, high: 112, low: 100, close: 110, volume: 1200 },
+        { date: '2026-12-03', open: 110, high: 125, low: 108, close: 120, volume: 1500 },
+      ],
+      TW_2454: [
+        { date: '2026-12-01', open: 200, high: 202, low: 198, close: 200, volume: 1000 },
+        { date: '2026-12-02', open: 200, high: 200, low: 188, close: 190, volume: 1100 },
+      ],
+    };
+    const series = buildNormalizedReturnSeries(klineMap, ['TW_2330', 'TW_2454'], 60);
+    expect(series).toHaveLength(2);
+    expect(series[0].points[0].pct).toBe(0);
+    expect(series[0].totalReturnPct).toBe(20);
+    expect(series[1].totalReturnPct).toBe(-5);
+
+    const journal = [
+      {
+        id: 'a',
+        closedAt: '2026-11-15',
+        stockKey: 'TW_2330',
+        symbol: '2330',
+        name: '台積電',
+        direction: 'long' as const,
+        shares: 1000,
+        entryPrice: 900,
+        exitPrice: 950,
+        pnlAmount: 50000,
+        pnlPct: 5.56,
+        note: '突破, 獲利了結',
+      },
+      {
+        id: 'b',
+        closedAt: '2026-12-10',
+        stockKey: 'TW_2603',
+        symbol: '2603',
+        name: '長榮',
+        direction: 'short' as const,
+        shares: 1000,
+        entryPrice: 200,
+        exitPrice: 210,
+        pnlAmount: -10000,
+        pnlPct: -5,
+        note: '空單停損',
+      },
+    ];
+    const monthly = summarizeMonthlyJournal(journal);
+    expect(monthly[0].month).toBe('2026-12');
+    expect(monthly[0].pnlAmount).toBe(-10000);
+    expect(monthly[1].month).toBe('2026-11');
+    expect(monthly[1].wins).toBe(1);
+
+    const csv = buildTradeJournalCsv(journal);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('"突破, 獲利了結"');
+    expect(csv).toContain('做空');
+
+    const groups = [{ id: 'core', name: '核心持股', keys: ['TW_2330', 'TW_2454'] }];
+    const code = encodeSyncCode({ ...DEFAULT_USER_DATA, watchlistGroups: groups });
+    const restored = decodeSyncCode(code, DEFAULT_USER_DATA);
+    expect(restored.watchlistGroups).toEqual(groups);
   });
 });

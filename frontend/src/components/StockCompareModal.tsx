@@ -1,6 +1,10 @@
-import { Scale, Star, Trash2, X } from 'lucide-react';
-import type { StockSnapshot } from '../types';
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2, Scale, Star, Trash2, X } from 'lucide-react';
+import type { KlinePoint, StockDetailData, StockSnapshot } from '../types';
 import { getSemanticColors } from '../utils/colorScheme';
+import { buildNormalizedReturnSeries } from '../utils/marketAnalytics';
+
+const LINE_COLORS = ['#f59e0b', '#38bdf8', '#f43f5e', '#10b981'];
 
 interface StockCompareModalProps {
   stocks: StockSnapshot[];
@@ -29,6 +33,67 @@ export function StockCompareModal({
   onClose,
 }: StockCompareModalProps) {
   const sem = getSemanticColors(colorConvention);
+  const [chartDays, setChartDays] = useState<20 | 60 | 120>(60);
+  const [klineByKey, setKlineByKey] = useState<Record<string, KlinePoint[]>>({});
+  const [loadingChart, setLoadingChart] = useState(false);
+
+  const stockKeysStr = stocks.map((s) => `${s.market}_${s.symbol}`).join(',');
+
+  useEffect(() => {
+    let active = true;
+    const keysToFetch = stocks
+      .map((s) => `${s.market}_${s.symbol}`)
+      .filter((k) => !klineByKey[k]);
+    if (keysToFetch.length === 0) return;
+    setLoadingChart(true);
+    Promise.all(
+      keysToFetch.map((k) =>
+        fetch(`./data/kline/${k}.json`)
+          .then((r) => (r.ok ? (r.json() as Promise<StockDetailData>) : null))
+          .then((d) => [k, d?.kline || []] as const)
+          .catch(() => [k, [] as KlinePoint[]] as const)
+      )
+    )
+      .then((entries) => {
+        if (!active) return;
+        setKlineByKey((prev) => {
+          const next = { ...prev };
+          for (const [k, bars] of entries) {
+            if (bars.length > 0) next[k] = bars;
+          }
+          return next;
+        });
+      })
+      .finally(() => {
+        if (active) setLoadingChart(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [stockKeysStr]);
+
+  const normalizedSeries = useMemo(
+    () =>
+      buildNormalizedReturnSeries(
+        klineByKey,
+        stocks.map((s) => `${s.market}_${s.symbol}`),
+        chartDays
+      ),
+    [klineByKey, stocks, chartDays]
+  );
+
+  const chartBounds = useMemo(() => {
+    let minPct = 0;
+    let maxPct = 0;
+    for (const s of normalizedSeries) {
+      for (const pt of s.points) {
+        if (pt.pct < minPct) minPct = pt.pct;
+        if (pt.pct > maxPct) maxPct = pt.pct;
+      }
+    }
+    const pad = Math.max(2, (maxPct - minPct) * 0.12);
+    return { min: minPct - pad, max: maxPct + pad };
+  }, [normalizedSeries]);
 
   const pickBestIndex = (
     values: Array<number | null | undefined>,
@@ -232,7 +297,158 @@ export function StockCompareModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-auto p-3 sm:p-4">
+        <div className="flex-1 space-y-4 overflow-auto p-3 sm:p-4">
+          {/* 歸一化累計報酬率 % 疊圖（起點 0%） */}
+          <div className="th-surface rounded-2xl border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="th-text font-bold">累計報酬率疊圖（起點 0%）</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {stocks.map((s, idx) => {
+                    const key = `${s.market}_${s.symbol}`;
+                    const item = normalizedSeries.find((x) => x.key === key);
+                    const color = LINE_COLORS[idx % LINE_COLORS.length];
+                    return (
+                      <span
+                        key={key}
+                        className="inline-flex items-center gap-1 font-mono text-[0.75rem]"
+                      >
+                        <span
+                          className="inline-block h-2 w-2 rounded-full"
+                          style={{ backgroundColor: color }}
+                        />
+                        <span className="th-text-sub">{s.symbol}</span>
+                        {item && (
+                          <span style={{ color }} className="font-semibold">
+                            {item.totalReturnPct >= 0
+                              ? `+${item.totalReturnPct}%`
+                              : `${item.totalReturnPct}%`}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="th-subtle inline-flex rounded-lg border p-0.5 text-[0.75rem]">
+                {([20, 60, 120] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setChartDays(d)}
+                    className={`rounded-md px-2 py-0.5 font-mono font-semibold transition ${
+                      chartDays === d ? 'th-accent-btn' : 'th-text-sub'
+                    }`}
+                  >
+                    {d}日
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {loadingChart && normalizedSeries.length === 0 ? (
+              <div className="th-text-muted flex h-36 items-center justify-center text-xs">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[var(--accent)]" />
+                載入多股 K 線走勢中...
+              </div>
+            ) : normalizedSeries.length > 0 ? (
+              <div className="mt-2.5 w-full overflow-hidden">
+                {(() => {
+                  const W = 680;
+                  const H = 160;
+                  const padL = 44;
+                  const padR = 12;
+                  const padT = 10;
+                  const padB = 18;
+                  const spanY = Math.max(1, chartBounds.max - chartBounds.min);
+                  const toY = (pct: number) =>
+                    padT + ((chartBounds.max - pct) / spanY) * (H - padT - padB);
+                  const zeroY = toY(0);
+                  return (
+                    <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full sm:h-40">
+                      {/* 0% 基準虛線 */}
+                      <line
+                        x1={padL}
+                        y1={zeroY}
+                        x2={W - padR}
+                        y2={zeroY}
+                        stroke="currentColor"
+                        strokeOpacity="0.25"
+                        strokeDasharray="4 4"
+                      />
+                      <text
+                        x={padL - 6}
+                        y={zeroY + 3}
+                        textAnchor="end"
+                        fill="currentColor"
+                        opacity="0.55"
+                        fontSize="10"
+                      >
+                        0%
+                      </text>
+                      <text
+                        x={padL - 6}
+                        y={padT + 8}
+                        textAnchor="end"
+                        fill="currentColor"
+                        opacity="0.55"
+                        fontSize="10"
+                      >
+                        {chartBounds.max >= 0
+                          ? `+${chartBounds.max.toFixed(0)}%`
+                          : `${chartBounds.max.toFixed(0)}%`}
+                      </text>
+                      <text
+                        x={padL - 6}
+                        y={H - padB}
+                        textAnchor="end"
+                        fill="currentColor"
+                        opacity="0.55"
+                        fontSize="10"
+                      >
+                        {chartBounds.min >= 0
+                          ? `+${chartBounds.min.toFixed(0)}%`
+                          : `${chartBounds.min.toFixed(0)}%`}
+                      </text>
+
+                      {normalizedSeries.map((series) => {
+                        const stockIdx = stocks.findIndex(
+                          (s) => `${s.market}_${s.symbol}` === series.key
+                        );
+                        const color = LINE_COLORS[(stockIdx >= 0 ? stockIdx : 0) % LINE_COLORS.length];
+                        const pts = series.points
+                          .map((pt, i) => {
+                            const x =
+                              padL +
+                              (i / Math.max(1, series.points.length - 1)) * (W - padL - padR);
+                            const y = toY(pt.pct);
+                            return `${x.toFixed(1)},${y.toFixed(1)}`;
+                          })
+                          .join(' ');
+                        return (
+                          <polyline
+                            key={series.key}
+                            fill="none"
+                            stroke={color}
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={pts}
+                          />
+                        );
+                      })}
+                    </svg>
+                  );
+                })()}
+              </div>
+            ) : (
+              <div className="th-text-muted py-6 text-center text-xs">
+                暫無足夠 K 線資料可供疊圖比較。
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] border-collapse text-xs">
             <thead>
               <tr className="th-border border-b">
@@ -305,6 +521,7 @@ export function StockCompareModal({
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </div>

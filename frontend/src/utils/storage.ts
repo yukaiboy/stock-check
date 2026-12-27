@@ -1,7 +1,13 @@
-import type { LocalUserData, ThemeId } from '../types';
+import type { LocalUserData, ThemeId, WatchlistGroup } from '../types';
 
 const STORAGE_KEY = 'stock_check_user_data_v1';
 const VALID_THEMES: ThemeId[] = ['midnight', 'obsidian', 'editorial', 'emerald'];
+
+export const DEFAULT_WATCHLIST_GROUPS: WatchlistGroup[] = [
+  { id: 'core', name: '核心觀察', keys: [] },
+  { id: 'swing', name: '波段潛力', keys: [] },
+  { id: 'hedge', name: '避險追蹤', keys: [] },
+];
 
 export const DEFAULT_USER_DATA: LocalUserData = {
   watchlist: ['TW_2330', 'TW_2454', 'US_NVDA', 'US_AAPL'],
@@ -26,6 +32,7 @@ export const DEFAULT_USER_DATA: LocalUserData = {
   tradePlans: {},
   positions: {},
   tradeJournal: [],
+  watchlistGroups: DEFAULT_WATCHLIST_GROUPS.map((g) => ({ ...g, keys: [...g.keys] })),
 };
 
 export function loadUserData(): LocalUserData {
@@ -82,6 +89,9 @@ export function loadUserData(): LocalUserData {
       tradeJournal: Array.isArray(parsed.tradeJournal)
         ? parsed.tradeJournal.slice(-300)
         : [],
+      watchlistGroups: Array.isArray(parsed.watchlistGroups) && parsed.watchlistGroups.length > 0
+        ? parsed.watchlistGroups
+        : DEFAULT_WATCHLIST_GROUPS.map((g) => ({ ...g, keys: [...g.keys] })),
     };
   } catch {
     return { ...DEFAULT_USER_DATA };
@@ -115,6 +125,7 @@ function buildSafeBackupPayload(data: LocalUserData) {
     tradePlans: data.tradePlans,
     positions: data.positions,
     tradeJournal: data.tradeJournal.slice(-300),
+    watchlistGroups: data.watchlistGroups,
   };
 }
 
@@ -230,5 +241,9 @@ export function parseUserBackup(jsonText: string, current: LocalUserData): Local
     tradeJournal: Array.isArray(parsed.tradeJournal)
       ? parsed.tradeJournal.slice(-300)
       : current.tradeJournal,
+    watchlistGroups:
+      Array.isArray(parsed.watchlistGroups) && parsed.watchlistGroups.length > 0
+        ? parsed.watchlistGroups
+        : current.watchlistGroups,
   };
 }

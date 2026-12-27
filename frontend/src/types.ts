@@ -270,6 +270,12 @@ export interface TradeJournalEntry {
   note: string;
 }
 
+export interface WatchlistGroup {
+  id: string;
+  name: string;
+  keys: string[]; // 例如 ["TW_2330", "TW_2454"]
+}
+
 export interface DailyScoreLogEntry {
   date: string;
   stockKey: string;
@@ -303,4 +309,5 @@ export interface LocalUserData {
   tradePlans: Record<string, TradePlan>;
   positions: Record<string, PositionRecord>;
   tradeJournal: TradeJournalEntry[];
+  watchlistGroups: WatchlistGroup[];
 }

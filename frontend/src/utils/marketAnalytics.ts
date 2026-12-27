@@ -1,4 +1,10 @@
-import type { PositionRecord, StockSnapshot, TradeJournalEntry, TradePlan } from '../types';
+import type {
+  KlinePoint,
+  PositionRecord,
+  StockSnapshot,
+  TradeJournalEntry,
+  TradePlan,
+} from '../types';
 import { isInverseEtfSymbol } from './tradePlan';
 
 export interface MarketBreadth {
@@ -514,4 +520,108 @@ export function formatWatchlistTextReport(params: {
 
   lines.push('', '※ 本戰報僅供技術研究與個人紀錄參考，不構成投資建議。');
   return lines.join('\n');
+}
+
+export interface NormalizedSeriesItem {
+  key: string;
+  points: Array<{ date: string; pct: number }>;
+  totalReturnPct: number;
+}
+
+/**
+ * 將多檔個股最近 N 個交易日收盤價歸一化為起點 0% 的累計報酬率序列，供 PK 疊圖比較。
+ */
+export function buildNormalizedReturnSeries(
+  klineByKey: Record<string, KlinePoint[]>,
+  keys: string[],
+  days: number
+): NormalizedSeriesItem[] {
+  const result: NormalizedSeriesItem[] = [];
+  for (const key of keys) {
+    const raw = klineByKey[key];
+    if (!raw || raw.length < 2) continue;
+    const slice = raw.slice(-Math.max(2, days));
+    const baseClose = slice[0].close;
+    if (!baseClose || baseClose <= 0) continue;
+    const points = slice.map((bar) => ({
+      date: bar.date,
+      pct: Number((((bar.close - baseClose) / baseClose) * 100).toFixed(2)),
+    }));
+    result.push({
+      key,
+      points,
+      totalReturnPct: points[points.length - 1].pct,
+    });
+  }
+  return result;
+}
+
+export interface MonthlyJournalStat {
+  month: string; // YYYY-MM
+  pnlAmount: number;
+  trades: number;
+  wins: number;
+}
+
+/**
+ * 依月份 (YYYY-MM) 彙總個人已實現損益與勝場數，最新月份在前。
+ */
+export function summarizeMonthlyJournal(entries: TradeJournalEntry[]): MonthlyJournalStat[] {
+  const map = new Map<string, MonthlyJournalStat>();
+  for (const e of entries) {
+    const month = (e.closedAt || '').slice(0, 7) || '未知';
+    const cur = map.get(month) || { month, pnlAmount: 0, trades: 0, wins: 0 };
+    cur.pnlAmount += e.pnlAmount;
+    cur.trades += 1;
+    if (e.pnlAmount > 0) cur.wins += 1;
+    map.set(month, cur);
+  }
+  return Array.from(map.values())
+    .map((m) => ({ ...m, pnlAmount: Math.round(m.pnlAmount) }))
+    .sort((a, b) => b.month.localeCompare(a.month));
+}
+
+function escapeCsvCell(val: string | number): string {
+  const s = String(val ?? '');
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+/**
+ * 產生 Excel 友善的個人交易覆盤 CSV 字串（含 UTF-8 BOM，避免中文亂碼）。
+ */
+export function buildTradeJournalCsv(entries: TradeJournalEntry[]): string {
+  const header = [
+    '結算日',
+    '股票代號',
+    '股票名稱',
+    '方向',
+    '股數',
+    '進場均價',
+    '出場價',
+    '已實現損益',
+    '報酬率(%)',
+    '覆盤檢討',
+  ];
+  const rows = [...entries]
+    .reverse()
+    .map((e) =>
+      [
+        e.closedAt,
+        e.symbol,
+        e.name,
+        e.direction === 'short' ? '做空' : '做多',
+        e.shares,
+        e.entryPrice,
+        e.exitPrice,
+        e.pnlAmount,
+        e.pnlPct,
+        e.note || '',
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+  return `\uFEFF${header.join(',')}\r\n${rows.join('\r\n')}`;
 }

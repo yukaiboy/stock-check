@@ -6,6 +6,7 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Clock,
+  Download,
   Loader2,
   Sliders,
   Sparkles,
@@ -27,7 +28,11 @@ import {
   getEffectiveWeights,
 } from '../utils/analystEval';
 import { getSemanticColors } from '../utils/colorScheme';
-import { summarizeTradeJournal } from '../utils/marketAnalytics';
+import {
+  buildTradeJournalCsv,
+  summarizeMonthlyJournal,
+  summarizeTradeJournal,
+} from '../utils/marketAnalytics';
 import { InfoTooltip } from './InfoTooltip';
 
 interface AnalystPerformancePageProps {
@@ -56,6 +61,22 @@ export function AnalystPerformancePage({
     () => summarizeTradeJournal(userData.tradeJournal),
     [userData.tradeJournal]
   );
+  const monthlyJournal = useMemo(
+    () => summarizeMonthlyJournal(userData.tradeJournal).slice(0, 6),
+    [userData.tradeJournal]
+  );
+
+  const handleExportJournalCsv = () => {
+    if (userData.tradeJournal.length === 0) return;
+    const csv = buildTradeJournalCsv(userData.tradeJournal);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stock-check-journal-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   const [details, setDetails] = useState<StockDetailData[]>([]);
   const [vixBars, setVixBars] = useState<KlinePoint[]>([]);
   const [loading, setLoading] = useState(false);
@@ -872,15 +893,56 @@ export function AnalystPerformancePage({
             </div>
           )}
 
+          {monthlyJournal.length > 0 && (
+            <div className="th-surface rounded-2xl border p-4 shadow-sm">
+              <div className="th-text mb-2.5 text-xs font-bold">近 6 個月已實現損益摘要</div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                {monthlyJournal.map((m) => (
+                  <div
+                    key={m.month}
+                    className={`th-subtle rounded-xl border px-3 py-2 text-center ${
+                      m.pnlAmount >= 0 ? sem.posBorder : sem.negBorder
+                    }`}
+                  >
+                    <div className="th-text-muted font-mono text-[0.6875rem]">{m.month}</div>
+                    <div
+                      className={`mt-0.5 font-mono text-sm font-bold ${
+                        m.pnlAmount >= 0 ? sem.posText : sem.negText
+                      }`}
+                    >
+                      {m.pnlAmount >= 0 ? '+' : ''}
+                      {m.pnlAmount.toLocaleString()}
+                    </div>
+                    <div className="th-text-muted text-[0.6875rem]">
+                      {m.wins}/{m.trades} 勝
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="th-surface rounded-2xl border p-4 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="th-text flex items-center gap-2 text-sm font-bold">
                 <BookOpenCheck className="h-4 w-4 text-[var(--accent)]" />
                 已實現交易覆盤紀錄（{userData.tradeJournal.length} 筆）
               </div>
-              <span className="th-text-muted text-xs">
-                在個股詳情「回測與試算 → 我的持股紀錄」按下「平倉結算」即自動入帳
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {userData.tradeJournal.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportJournalCsv}
+                    className="th-subtle th-text inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:opacity-85"
+                    title="匯出含 UTF-8 BOM 的 CSV 檔，Windows Excel 開啟不亂碼"
+                  >
+                    <Download className="h-3.5 w-3.5" /> 匯出 CSV (Excel)
+                  </button>
+                )}
+                <span className="th-text-muted text-xs">
+                  在個股詳情「回測與試算 → 我的持股紀錄」按「平倉結算」自動入帳
+                </span>
+              </div>
             </div>
 
             {userData.tradeJournal.length > 0 ? (

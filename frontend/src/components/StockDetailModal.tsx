@@ -64,6 +64,7 @@ interface StockDetailModalProps {
   onUpdateTradePlan: (stockKey: string, plan: TradePlan) => void;
   onUpdatePosition: (stockKey: string, pos: PositionRecord | null) => void;
   onClosePosition?: (entry: TradeJournalEntry) => void;
+  onToggleWatchlistGroup?: (groupId: string, stockKey: string) => void;
   isCompared?: boolean;
   onToggleCompare?: () => void;
   positionLabel?: string;
@@ -126,6 +127,7 @@ export function StockDetailModal({
   onUpdateTradePlan,
   onUpdatePosition,
   onClosePosition,
+  onToggleWatchlistGroup,
   isCompared = false,
   onToggleCompare,
   positionLabel,
@@ -440,6 +442,28 @@ export function StockDetailModal({
             </button>
           </div>
         </div>
+
+        {/* 自選標籤群組快捷歸類列（僅於已加入自選時顯示） */}
+        {isWatched && onToggleWatchlistGroup && userData.watchlistGroups.length > 0 && (
+          <div className="th-surface th-border flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 text-[0.6875rem] sm:px-4">
+            <span className="th-text-muted shrink-0">自選群組：</span>
+            {userData.watchlistGroups.map((g) => {
+              const active = g.keys.includes(sKey);
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => onToggleWatchlistGroup(g.id, sKey)}
+                  className={`rounded-full border px-2 py-0.5 font-medium transition ${
+                    active ? 'th-accent-soft font-semibold' : 'th-subtle th-text-muted hover:opacity-85'
+                  }`}
+                >
+                  {active ? `✓ ${g.name}` : `+ ${g.name}`}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* 四大專業分頁列（手機版圖示在上、精簡短字在下，115% 字體放大不折行不擠壓） */}
         <div className="th-subtle th-border grid grid-cols-4 border-b">
