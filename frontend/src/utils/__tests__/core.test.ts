@@ -206,6 +206,21 @@ describe('分析師績效 60 日回放與動態權重 (analystEval)', () => {
       bars.map((b) => ({ ...b, close: 18 }))
     );
     expect(res.analysts).toHaveLength(7);
+    for (const a of res.analysts) {
+      expect(a.bullCount + a.bearCount).toBe(a.signalCount);
+      if (a.bullCount > 0) {
+        expect(a.bullHitRatePct).toBeGreaterThanOrEqual(0);
+        expect(a.bullHitRatePct).toBeLessThanOrEqual(100);
+      } else {
+        expect(a.bullHitRatePct).toBeNull();
+      }
+      if (a.bearCount > 0) {
+        expect(a.bearHitRatePct).toBeGreaterThanOrEqual(0);
+        expect(a.bearHitRatePct).toBeLessThanOrEqual(100);
+      } else {
+        expect(a.bearHitRatePct).toBeNull();
+      }
+    }
     const wValues = Object.values(res.suggestedWeights);
     const wSum = wValues.reduce((a, b) => a + b, 0);
     expect(wSum).toBeCloseTo(1.0, 2);

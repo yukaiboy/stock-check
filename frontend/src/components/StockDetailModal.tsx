@@ -4,6 +4,8 @@ import {
   Bot,
   Calculator,
   CandlestickChart,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   ExternalLink,
   FileText,
@@ -43,6 +45,7 @@ import {
   deriveSmartPlanLevels,
   isInverseEtfSymbol,
 } from '../utils/tradePlan';
+import { BacktestTab } from './BacktestTab';
 import { InfoTooltip } from './InfoTooltip';
 import { KlineChart } from './KlineChart';
 
@@ -59,15 +62,11 @@ interface StockDetailModalProps {
   onToggleWatch: () => void;
   onUpdateNote: (stockKey: string, note: string) => void;
   onUpdateTradePlan: (stockKey: string, plan: TradePlan) => void;
+  positionLabel?: string;
+  onNavigatePrev?: () => void;
+  onNavigateNext?: () => void;
   onClose: () => void;
 }
-
-const BACKTEST_STRATEGIES: Array<{ id: BacktestStrategyId; name: string; desc: string }> = [
-  { id: 'ma_cross', name: 'MA5 / MA20 均線交叉', desc: '短線站上月線買進，跌破月線出場' },
-  { id: 'macd_cross', name: 'MACD 黃金 / 死亡交叉', desc: '柱狀體翻紅進場，翻綠出場' },
-  { id: 'kd_rebound', name: 'KD 低檔轉折反彈', desc: 'K < 35 黃金交叉買進，K > 70 死亡交叉賣出' },
-  { id: 'breakout_20d', name: '20 日高點突破順勢', desc: '創 20 日新高追勢買進，跌破月線出場' },
-];
 
 type MetricTone = 'good' | 'warn' | 'bad' | 'neutral';
 
@@ -152,6 +151,9 @@ export function StockDetailModal({
   onToggleWatch,
   onUpdateNote,
   onUpdateTradePlan,
+  positionLabel,
+  onNavigatePrev,
+  onNavigateNext,
   onClose,
 }: StockDetailModalProps) {
   const sKey = `${stock.market}_${stock.symbol}`;
@@ -339,6 +341,27 @@ export function StockDetailModal({
     }
   };
 
+  // 鍵盤快速連看：左右鍵切換上一檔／下一檔，Esc 關閉視窗（輸入框聚焦時不攔截左右鍵）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft' && onNavigatePrev) {
+        e.preventDefault();
+        onNavigatePrev();
+      } else if (e.key === 'ArrowRight' && onNavigateNext) {
+        e.preventDefault();
+        onNavigateNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, onNavigatePrev, onNavigateNext]);
+
   const recentChips = (detail?.chips || []).slice(-10).reverse();
 
   return (
@@ -377,7 +400,36 @@ export function StockDetailModal({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {(onNavigatePrev || onNavigateNext) && (
+              <div className="th-subtle th-border flex items-center rounded-lg border">
+                <button
+                  type="button"
+                  onClick={onNavigatePrev}
+                  disabled={!onNavigatePrev}
+                  title="上一檔（←）"
+                  aria-label="上一檔"
+                  className="th-text-sub p-1.5 transition hover:opacity-80 disabled:opacity-30 sm:p-2"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                {positionLabel && (
+                  <span className="th-text-muted hidden px-1 font-mono text-[0.6875rem] tabular-nums sm:inline">
+                    {positionLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onNavigateNext}
+                  disabled={!onNavigateNext}
+                  title="下一檔（→）"
+                  aria-label="下一檔"
+                  className="th-text-sub p-1.5 transition hover:opacity-80 disabled:opacity-30 sm:p-2"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={onToggleWatch}
@@ -394,6 +446,7 @@ export function StockDetailModal({
               type="button"
               onClick={onClose}
               className="th-subtle th-text-sub rounded-lg border p-2 transition hover:opacity-80"
+              aria-label="關閉"
             >
               <X className="h-4 w-4" />
             </button>
@@ -627,322 +680,27 @@ export function StockDetailModal({
 
           {/* === 分頁 2：3 年策略回測與盈虧比試算 === */}
           {activeTab === 'backtest' && (
-            <div className="space-y-5">
-              {/* 單股 3 年簡易策略回測 */}
-              <div className="th-surface rounded-2xl border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="th-text flex items-center gap-2 text-sm font-bold">
-                    <Activity className="h-4 w-4 text-[var(--accent)]" />
-                    <span>單股 3 年簡易策略回測（預設投入 10 萬）</span>
-                    <InfoTooltip
-                      title="單股 3 年簡易策略回測"
-                      meaning="以該股過去 3 年日 K 線收盤價模擬全倉買進／賣出，檢驗所選技術策略在這檔股票的歷史適配度。"
-                      guide="怎麼看：重點比對「策略總報酬」是否打敗「買進持有對照」，並留意「最大回撤」是否在自身可承受範圍（未計手續費與稅）。"
-                      align="left"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowBtOnChart((v) => !v);
-                      setActiveTab('chart');
-                    }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      showBtOnChart
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'th-accent-btn hover:opacity-90'
-                    }`}
-                  >
-                    {showBtOnChart ? '已標記 B/S（前往圖表）' : '在 K 線圖標記買賣點 B/S'}
-                  </button>
-                </div>
-
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-4">
-                  <select
-                    value={btStrategy}
-                    onChange={(e) => setBtStrategy(e.target.value as BacktestStrategyId)}
-                    className="th-input rounded-xl border px-3 py-2 text-xs sm:col-span-2"
-                  >
-                    {BACKTEST_STRATEGIES.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.name}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="th-input flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs">
-                    <span className="th-text-muted shrink-0">停損%</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="50"
-                      value={btStopLoss}
-                      onChange={(e) => setBtStopLoss(e.target.value)}
-                      className="th-text w-full bg-transparent font-mono focus:outline-none"
-                    />
-                  </label>
-                  <label className="th-input flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs">
-                    <span className="th-text-muted shrink-0">停利%</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="200"
-                      value={btTakeProfit}
-                      onChange={(e) => setBtTakeProfit(e.target.value)}
-                      className="th-text w-full bg-transparent font-mono focus:outline-none"
-                    />
-                  </label>
-                </div>
-
-                <p className="mt-2 text-[0.75rem] text-slate-400">
-                  {BACKTEST_STRATEGIES.find((s) => s.id === btStrategy)?.desc}（0 代表不啟用停損/停利）
-                </p>
-
-                {backtestResult ? (
-                  <>
-                    <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                      {[
-                        {
-                          label: '策略總報酬',
-                          val: `${backtestResult.totalReturnPct >= 0 ? '+' : ''}${backtestResult.totalReturnPct}%`,
-                          cls: backtestResult.totalReturnPct >= 0 ? sem.posText : sem.negText,
-                          meaning: '過去 3 年嚴格照此策略與停損／停利規則操作的累計複利報酬率。',
-                          guide: '怎麼看：需與右側「買進持有對照」比較，若長期跑贏且回撤更小，代表該策略適合這檔個股。',
-                          align: 'left' as const,
-                        },
-                        {
-                          label: '買進持有對照',
-                          val: `${backtestResult.buyHoldReturnPct >= 0 ? '+' : ''}${backtestResult.buyHoldReturnPct}%`,
-                          cls: 'text-slate-200',
-                          meaning: '3 年前第一天直接買進並一路抱到今天完全不動的累計報酬率（Buy & Hold）。',
-                          guide: '怎麼看：用來當作基準線；如果策略總報酬低於買進持有，代表頻繁進出反而不如長抱。',
-                          align: 'center' as const,
-                        },
-                        {
-                          label: '勝率',
-                          val: `${backtestResult.winRatePct}%`,
-                          cls: 'text-sky-300',
-                          meaning: '所有已平倉交易中，獲利（報酬 > 0%）的交易筆數占比。',
-                          guide: '怎麼看：趨勢策略勝率通常落在 35%～50%（靠大賺小賠取勝），並非勝率越高就一定越賺。',
-                          align: 'center' as const,
-                        },
-                        {
-                          label: '最大回撤',
-                          val: `-${backtestResult.maxDrawdownPct}%`,
-                          cls: 'text-amber-300',
-                          meaning: '回測期間資金從歷史最高點往下跌到最低谷的最大跌幅（Max Drawdown）。',
-                          guide: '怎麼看：數值越小越穩健；若超過 -30% 代表波動劇烈，實戰需嚴格控管倉位或縮緊停損。',
-                          align: 'center' as const,
-                        },
-                        {
-                          label: '交易次數',
-                          val: `${backtestResult.tradeCount} 次`,
-                          cls: 'text-slate-200',
-                          meaning: '近 3 年內策略觸發完整買進與賣出的總次數。',
-                          guide: '怎麼看：樣本太少（如 <5 次）統計參考性偏低；過於頻繁（如 >60 次）則實戰會被手續費吃掉利潤。',
-                          align: 'right' as const,
-                        },
-                      ].map((stat) => (
-                        <div
-                          key={stat.label}
-                          className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-center"
-                        >
-                          <div className="flex items-center justify-center gap-1 text-[0.75rem] text-slate-400">
-                            <span>{stat.label}</span>
-                            <InfoTooltip
-                              title={stat.label}
-                              meaning={stat.meaning}
-                              guide={stat.guide}
-                              align={stat.align}
-                            />
-                          </div>
-                          <div className={`mt-1 font-mono text-base font-bold ${stat.cls}`}>
-                            {stat.val}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {backtestResult.trades.length > 0 && (
-                      <div className="mt-4 max-h-48 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/40">
-                        <table className="w-full text-left text-xs">
-                          <thead className="sticky top-0 bg-slate-900 text-slate-400">
-                            <tr>
-                              <th className="px-3 py-2">進場日</th>
-                              <th className="px-3 py-2">進場價</th>
-                              <th className="px-3 py-2">出場日</th>
-                              <th className="px-3 py-2">出場價</th>
-                              <th className="px-3 py-2 text-right">報酬</th>
-                              <th className="px-3 py-2">原因</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {backtestResult.trades.slice(0, 20).map((tr, i) => (
-                              <tr key={`${tr.entryDate}-${i}`} className="border-t border-slate-800/60">
-                                <td className="px-3 py-1.5 font-mono text-slate-300">{tr.entryDate}</td>
-                                <td className="px-3 py-1.5 font-mono text-slate-200">{tr.entryPrice}</td>
-                                <td className="px-3 py-1.5 font-mono text-slate-300">{tr.exitDate}</td>
-                                <td className="px-3 py-1.5 font-mono text-slate-200">{tr.exitPrice}</td>
-                                <td
-                                  className={`px-3 py-1.5 text-right font-mono font-semibold ${
-                                    tr.returnPct >= 0 ? sem.posText : sem.negText
-                                  }`}
-                                >
-                                  {tr.returnPct >= 0 ? `+${tr.returnPct}%` : `${tr.returnPct}%`}
-                                </td>
-                                <td className="px-3 py-1.5 text-slate-400">{tr.reason}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="mt-3 text-xs text-slate-400">資料筆數不足，無法執行回測。</p>
-                )}
-              </div>
-
-              {/* 進出場盈虧比計算機 */}
-              <div className="th-surface rounded-2xl border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="th-text flex items-center gap-2 text-sm font-bold">
-                    <Calculator className="h-4 w-4 text-emerald-500" />
-                    <span>
-                      {isShortMode
-                        ? '進出場盈虧比計算機（作空試算模式）'
-                        : '進出場盈虧比計算機（自動存於手機本地）'}
-                    </span>
-                    <InfoTooltip
-                      title="進出場盈虧比計算機"
-                      meaning={
-                        isShortMode
-                          ? '作空模式預設帶入該股上方壓力價作「防守停損」、下方支撐價作「目標停利」，協助評估放空或避險盈虧比。'
-                          : '做多模式預設帶入該股下方支撐價作「防守停損」、上方壓力價作「目標停利」，協助下單前先算好風險與報酬。'
-                      }
-                      guide="怎麼看：可直接修改四格數值，或點右側一鍵重設按鈕恢復最新技術價位；計算採純價差，未含手續費、證交稅與融券費。"
-                      align="left"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const smart = deriveSmartPlanLevels(
-                          snap,
-                          activeAnalysis,
-                          isShortMode ? 'short' : 'long'
-                        );
-                        updatePlanField(smart);
-                      }}
-                      className="th-subtle th-text-sub rounded-lg border px-2.5 py-1 text-[0.75rem] font-medium transition hover:opacity-85"
-                      title={
-                        isShortMode
-                          ? '一鍵帶入作空參考：上方壓力價作停損、下方支撐價作目標'
-                          : '一鍵帶入做多參考：下方支撐價作停損、上方壓力價作目標'
-                      }
-                    >
-                      {isShortMode ? '套用壓力/支撐' : '套用支撐/壓力'}
-                    </button>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--accent)]">
-                      <input
-                        type="checkbox"
-                        checked={plan.showOnChart}
-                        onChange={(e) => updatePlanField({ showOnChart: e.target.checked })}
-                        className="rounded"
-                      />
-                      畫在 K 線圖上
-                    </label>
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {[
-                    { key: 'entryPrice' as const, label: '預計進場價' },
-                    { key: 'stopLossPrice' as const, label: '防守停損價' },
-                    { key: 'targetPrice' as const, label: '目標停利價' },
-                    { key: 'budget' as const, label: '預計投入資金' },
-                  ].map((f) => (
-                    <div key={f.key} className="th-input rounded-xl border p-2.5 text-center">
-                      <div className="th-text-muted text-[0.75rem]">{f.label}</div>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={plan[f.key]}
-                        onChange={(e) => updatePlanField({ [f.key]: e.target.value })}
-                        className="th-text mt-1 w-full bg-transparent text-center font-mono text-sm font-semibold focus:outline-none"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                {rrStats ? (
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    <div className="rounded-xl bg-slate-950/70 p-3 text-center">
-                      <div className="flex items-center justify-center gap-1 text-[0.75rem] text-slate-400">
-                        <span>風險報酬比 (R:R)</span>
-                        <InfoTooltip
-                          title="風險報酬比 (R:R)"
-                          meaning="公式：(目標價 − 進場價) ÷ (進場價 − 停損價)，代表每承擔 1 元風險可換取多少潛在報酬。"
-                          guide="怎麼看：一般建議 ≥ 1 : 2 以上才值得出手；若低於 1 : 1 代表賠的比賺的多，進場點位不理想。"
-                          align="left"
-                        />
-                      </div>
-                      <div className="mt-1 font-mono text-base font-bold text-sky-300">
-                        1 : {rrStats.rrRatio}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-950/70 p-3 text-center">
-                      <div className="flex items-center justify-center gap-1 text-[0.75rem] text-slate-400">
-                        <span>可買股數</span>
-                        <InfoTooltip
-                          title="可買股數"
-                          meaning="公式：無條件捨去（預計投入資金 ÷ 預計進場價），算出實際能買進的整股數量（含零股）。"
-                          guide="怎麼看：因為無法買 0.x 股，實際動用本金會略低於預計投入資金。"
-                          align="center"
-                        />
-                      </div>
-                      <div className="mt-1 font-mono text-base font-bold text-slate-100">
-                        {rrStats.shares.toLocaleString()} 股
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-950/70 p-3 text-center">
-                      <div className="flex items-center justify-center gap-1 text-[0.75rem] text-slate-400">
-                        <span>潛在虧損 (-{rrStats.riskPct}%)</span>
-                        <InfoTooltip
-                          title="潛在虧損金額"
-                          meaning="公式：可買股數 × (防守停損價 − 預計進場價)，即跌破防守位嚴格停損時的預估損失金額。"
-                          guide="怎麼看：採純價差計算（未含券商手續費與證交稅），建議單筆虧損控制在總資金 1%～2% 以內。"
-                          align="center"
-                        />
-                      </div>
-                      <div className={`mt-1 font-mono text-base font-bold ${sem.negText}`}>
-                        -{rrStats.estLoss.toLocaleString()}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-950/70 p-3 text-center">
-                      <div className="flex items-center justify-center gap-1 text-[0.75rem] text-slate-400">
-                        <span>潛在獲利 (+{rrStats.rewardPct}%)</span>
-                        <InfoTooltip
-                          title="潛在獲利金額"
-                          meaning="公式：可買股數 × (目標停利價 − 預計進場價)，即漲抵目標壓力位時的預估獲利金額。"
-                          guide="怎麼看：採純價差計算（未含券商手續費與證交稅），可搭配上方壓力線評估達成機率。"
-                          align="right"
-                        />
-                      </div>
-                      <div className={`mt-1 font-mono text-base font-bold ${sem.posText}`}>
-                        +{rrStats.estGain.toLocaleString()}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs text-amber-300/80">
-                    {isShortMode
-                      ? '作空模式請確認：防守停損價 > 進場價 > 目標停利價（或點右上「套用壓力/支撐」一鍵帶入）。'
-                      : '做多模式請確認：目標停利價 > 進場價 > 防守停損價（或點右上「套用支撐/壓力」一鍵帶入）。'}
-                  </p>
-                )}
-              </div>
-            </div>
+            <BacktestTab
+              snap={snap}
+              activeAnalysis={activeAnalysis}
+              sem={sem}
+              isShortMode={isShortMode}
+              btStrategy={btStrategy}
+              onChangeStrategy={setBtStrategy}
+              btStopLoss={btStopLoss}
+              onChangeStopLoss={setBtStopLoss}
+              btTakeProfit={btTakeProfit}
+              onChangeTakeProfit={setBtTakeProfit}
+              showBtOnChart={showBtOnChart}
+              onToggleShowBtOnChart={() => {
+                setShowBtOnChart((v) => !v);
+                setActiveTab('chart');
+              }}
+              backtestResult={backtestResult}
+              plan={plan}
+              onUpdatePlanField={updatePlanField}
+              rrStats={rrStats}
+            />
           )}
 
           {/* === 分頁 3：多專科 Agent Skill 會診 === */}

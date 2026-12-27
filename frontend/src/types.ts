@@ -209,6 +209,7 @@ export interface ScreenerFilters {
   onlyInstSell: boolean;
   onlyVwmaBreakout: boolean;
   onlyDistribution: boolean;
+  onlyMtfResonance: boolean;
   sortBy: 'ai_score' | 'quant_score' | 'pct_1d' | 'pct_20d' | 'vol_ratio' | 'rsi14' | 'dividend_yield';
 }
 

@@ -494,6 +494,44 @@ export function AnalystPerformancePage({
                         </span>
                       </div>
 
+                      {/* 看多勝率 vs. 看空勝率雙拆解 */}
+                      <div className="th-text-muted mt-1.5 flex items-center justify-between font-mono text-[0.6875rem]">
+                        <span>
+                          看多勝率{' '}
+                          <strong
+                            className={
+                              a.bullHitRatePct == null
+                                ? 'th-text-muted'
+                                : a.bullHitRatePct >= 55
+                                  ? sem.posText
+                                  : a.bullHitRatePct >= 48
+                                    ? sem.warnText
+                                    : sem.negText
+                            }
+                          >
+                            {a.bullHitRatePct != null ? `${a.bullHitRatePct}%` : '-'}
+                          </strong>
+                          <span className="opacity-70"> ({a.bullCount})</span>
+                        </span>
+                        <span>
+                          看空勝率{' '}
+                          <strong
+                            className={
+                              a.bearHitRatePct == null
+                                ? 'th-text-muted'
+                                : a.bearHitRatePct >= 55
+                                  ? sem.posText
+                                  : a.bearHitRatePct >= 48
+                                    ? sem.warnText
+                                    : sem.negText
+                            }
+                          >
+                            {a.bearHitRatePct != null ? `${a.bearHitRatePct}%` : '-'}
+                          </strong>
+                          <span className="opacity-70"> ({a.bearCount})</span>
+                        </span>
+                      </div>
+
                       <div className="th-border mt-2 flex items-center justify-between border-t pt-2 font-mono text-[0.75rem]">
                         <span className="th-text-muted inline-flex items-center gap-1">
                           <span>

@@ -81,6 +81,7 @@ const INITIAL_FILTERS: ScreenerFilters = {
   onlyInstSell: false,
   onlyVwmaBreakout: false,
   onlyDistribution: false,
+  onlyMtfResonance: false,
   sortBy: 'ai_score',
 };
 
@@ -146,6 +147,10 @@ export default function App() {
 
   const [filters, setFilters] = useState<ScreenerFilters>(INITIAL_FILTERS);
   const [selectedStock, setSelectedStock] = useState<StockSnapshot | null>(null);
+  const [selectedStockList, setSelectedStockList] = useState<StockSnapshot[]>([]);
+  const [watchlistHealthFilter, setWatchlistHealthFilter] = useState<
+    'ALL' | 'BULL' | 'FLAT' | 'BEAR' | 'WARN'
+  >('ALL');
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [indicesExpanded, setIndicesExpanded] = useState(true);
@@ -368,6 +373,13 @@ export default function App() {
       if (filters.onlyInstSell && (s.inst_total ?? 0) >= 0) return false;
       if (filters.onlyVwmaBreakout && !s.vwma_breakout) return false;
       if (filters.onlyDistribution && s.chip_stage !== 'distribution') return false;
+      if (
+        filters.onlyMtfResonance &&
+        s.mtf_resonance !== 'bull_resonance' &&
+        (s.mtf_score ?? 0) < 75
+      ) {
+        return false;
+      }
       return true;
     });
 
@@ -556,10 +568,36 @@ export default function App() {
     }
   }, [watchedStocks]);
 
+  // 自選股總體體檢統計（明日偏多 / 區間震盪 / 偏空警戒 / 結構警示）
+  const watchlistHealth = useMemo(() => {
+    let bull = 0;
+    let flat = 0;
+    let bear = 0;
+    let warn = 0;
+    for (const s of watchedStocks) {
+      const rawScore = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
+      if (rawScore >= 65) bull += 1;
+      else if (rawScore <= 42) bear += 1;
+      else flat += 1;
+      if (s.ma_alignment === 'bearish' || s.chip_stage === 'distribution') warn += 1;
+    }
+    return { bull, flat, bear, warn };
+  }, [watchedStocks]);
+
   const displayedWatchedStocks = useMemo(() => {
-    if (watchlistSortBy === 'custom') return watchedStocks;
+    const base =
+      watchlistHealthFilter === 'ALL'
+        ? watchedStocks
+        : watchedStocks.filter((s) => {
+            const rawScore = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
+            if (watchlistHealthFilter === 'BULL') return rawScore >= 65;
+            if (watchlistHealthFilter === 'FLAT') return rawScore > 42 && rawScore < 65;
+            if (watchlistHealthFilter === 'BEAR') return rawScore <= 42;
+            return s.ma_alignment === 'bearish' || s.chip_stage === 'distribution';
+          });
+    if (watchlistSortBy === 'custom') return base;
     const factor = watchlistSortDir === 'asc' ? 1 : -1;
-    return [...watchedStocks].sort((a, b) => {
+    return [...base].sort((a, b) => {
       if (watchlistSortBy === 'symbol') {
         return a.symbol.localeCompare(b.symbol) * factor;
       }
@@ -579,7 +617,26 @@ export default function App() {
       };
       return (getVal(a) - getVal(b)) * factor;
     });
-  }, [watchedStocks, watchlistSortBy, watchlistSortDir]);
+  }, [watchedStocks, watchlistHealthFilter, watchlistSortBy, watchlistSortDir]);
+
+  const openStockModal = (stock: StockSnapshot, contextList: StockSnapshot[]) => {
+    setSelectedStockList(contextList);
+    setSelectedStock(stock);
+  };
+
+  const selectedModalNav = useMemo(() => {
+    if (!selectedStock || selectedStockList.length <= 1) return null;
+    const idx = selectedStockList.findIndex(
+      (item) => item.market === selectedStock.market && item.symbol === selectedStock.symbol
+    );
+    if (idx === -1) return null;
+    return {
+      idx,
+      total: selectedStockList.length,
+      prev: idx > 0 ? selectedStockList[idx - 1] : null,
+      next: idx < selectedStockList.length - 1 ? selectedStockList[idx + 1] : null,
+    };
+  }, [selectedStock, selectedStockList]);
 
   /** 以目前顯示順序為基準重排自選股，並切換回 custom 模式以保留拖拉結果 */
   const applyReorderedWatchlist = (newVisibleKeys: string[]) => {
@@ -615,7 +672,12 @@ export default function App() {
   /** 精緻卡片視圖（強制單行標籤 ＋ 底部嚴格置底，每張卡片高度 100% 一致） */
   const renderStockCard = (
     s: StockSnapshot,
-    options?: { sortable?: boolean; index?: number; total?: number }
+    options?: {
+      sortable?: boolean;
+      index?: number;
+      total?: number;
+      contextList?: StockSnapshot[];
+    }
   ) => {
     const key = stockKey(s);
     const watched = userData.watchlist.includes(key);
@@ -657,7 +719,7 @@ export default function App() {
           setDraggedKey(null);
           setDragOverKey(null);
         }}
-        onClick={() => setSelectedStock(s)}
+        onClick={() => openStockModal(s, options?.contextList || [s])}
         className={`th-surface th-surface-hover group flex h-full min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-150 sm:p-4 ${
           isDragging ? 'scale-[0.98] opacity-50' : ''
         } ${isDragOver ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent' : ''}`}
@@ -932,7 +994,7 @@ export default function App() {
                       setDraggedKey(null);
                       setDragOverKey(null);
                     }}
-                    onClick={() => setSelectedStock(s)}
+                    onClick={() => openStockModal(s, list)}
                     className={`th-border th-surface-hover cursor-pointer border-b transition last:border-none ${
                       isDragging ? 'opacity-45' : ''
                     } ${isDragOver ? 'bg-[var(--accent-soft)]' : ''}`}
@@ -1352,7 +1414,7 @@ export default function App() {
               }}
               onToggleExpanded={() => setIndicesExpanded((v) => !v)}
               onSelectIndex={setSelectedIndex}
-              onSelectStock={setSelectedStock}
+              onSelectStock={(us) => openStockModal(us, usLeaders)}
               onToggleWatch={toggleWatch}
               formatPctClass={formatPctClass}
             />
@@ -1389,7 +1451,7 @@ export default function App() {
               renderStockTable(activeTwPicks)
             ) : (
               <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                {activeTwPicks.map((s) => renderStockCard(s))}
+                {activeTwPicks.map((s) => renderStockCard(s, { contextList: activeTwPicks }))}
               </div>
             )}
 
@@ -1405,6 +1467,58 @@ export default function App() {
           {tab === 'screener' && (
             <section className="space-y-4">
               <div className="th-surface space-y-3 rounded-2xl border p-4 shadow-sm">
+                {/* 一鍵策略快選膠囊（手機快速出名單） */}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="th-text-muted text-[0.75rem] font-medium">一鍵快選：</span>
+                  {[
+                    {
+                      label: '三屏共振回踩',
+                      apply: () =>
+                        setFilters({
+                          ...INITIAL_FILTERS,
+                          maAlignment: 'bullish',
+                          onlyMtfResonance: true,
+                        }),
+                    },
+                    {
+                      label: '籌碼吸籌鎖定',
+                      apply: () =>
+                        setFilters({
+                          ...INITIAL_FILTERS,
+                          maxConc90: '10',
+                          onlyVwmaBreakout: true,
+                        }),
+                    },
+                    {
+                      label: '法人買超高息',
+                      apply: () =>
+                        setFilters({
+                          ...INITIAL_FILTERS,
+                          onlyInstBuy: true,
+                          minYield: '4',
+                        }),
+                    },
+                    {
+                      label: '空方破線賣超',
+                      apply: () =>
+                        setFilters({
+                          ...INITIAL_FILTERS,
+                          maAlignment: 'bearish',
+                          onlyInstSell: true,
+                        }),
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={preset.apply}
+                      className="th-accent-soft rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold transition hover:opacity-85"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="grid gap-2.5 sm:grid-cols-4">
                   <div className="relative sm:col-span-3">
                     <Search className="th-text-muted pointer-events-none absolute top-2.5 left-3 h-4 w-4" />
@@ -1519,10 +1633,11 @@ export default function App() {
                     ? [
                         { key: 'onlyInstSell' as const, label: '台股三大法人賣超' },
                         { key: 'onlyDistribution' as const, label: '高位籌碼派發' },
+                        { key: 'onlyMtfResonance' as const, label: '多週期三屏共振' },
                         { key: 'onlyInstBuy' as const, label: '台股三大法人買超' },
-                        { key: 'onlyBreakout20d' as const, label: '突破 20 日新高' },
                       ]
                     : [
+                        { key: 'onlyMtfResonance' as const, label: '多週期三屏共振' },
                         { key: 'onlyBreakout20d' as const, label: '突破 20 日新高' },
                         { key: 'onlyVwmaBreakout' as const, label: 'VWMA 粘合突破' },
                         { key: 'onlyMacdCross' as const, label: 'MACD 黃金交叉' },
@@ -1565,7 +1680,9 @@ export default function App() {
                 renderStockTable(filteredScreener.slice(0, 60))
               ) : (
                 <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                  {filteredScreener.slice(0, 60).map((s) => renderStockCard(s))}
+                  {filteredScreener.slice(0, 60).map((s) =>
+                    renderStockCard(s, { contextList: filteredScreener.slice(0, 60) })
+                  )}
                 </div>
               )}
             </section>
@@ -1627,6 +1744,63 @@ export default function App() {
                 </div>
               </div>
 
+              {/* 自選股總體體檢摘要條（點擊任一格一鍵過濾對應自選股） */}
+              {watchedStocks.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+                  {[
+                    {
+                      id: 'BULL' as const,
+                      label: '明日偏多 (≥65)',
+                      count: watchlistHealth.bull,
+                      valCls: sem.posText,
+                      activeBorder: sem.posBorder,
+                    },
+                    {
+                      id: 'FLAT' as const,
+                      label: '區間震盪',
+                      count: watchlistHealth.flat,
+                      valCls: sem.warnText,
+                      activeBorder: sem.warnBorder,
+                    },
+                    {
+                      id: 'BEAR' as const,
+                      label: '偏空警戒 (≤42)',
+                      count: watchlistHealth.bear,
+                      valCls: sem.negText,
+                      activeBorder: sem.negBorder,
+                    },
+                    {
+                      id: 'WARN' as const,
+                      label: '結構警示 (空頭/派發)',
+                      count: watchlistHealth.warn,
+                      valCls: watchlistHealth.warn > 0 ? sem.negText : 'th-text-muted',
+                      activeBorder: sem.negBorder,
+                    },
+                  ].map((box) => {
+                    const active = watchlistHealthFilter === box.id;
+                    return (
+                      <button
+                        key={box.id}
+                        type="button"
+                        onClick={() =>
+                          setWatchlistHealthFilter((cur) => (cur === box.id ? 'ALL' : box.id))
+                        }
+                        className={`th-surface flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+                          active ? `ring-2 ring-[var(--accent)] ${box.activeBorder}` : 'hover:opacity-90'
+                        }`}
+                      >
+                        <span className="th-text-muted truncate text-[0.75rem] font-medium">
+                          {box.label}
+                        </span>
+                        <span className={`ml-2 shrink-0 font-mono text-base font-bold ${box.valCls}`}>
+                          {box.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {displayedWatchedStocks.length > 0 ? (
                 userData.viewMode === 'table' ? (
                   renderStockTable(displayedWatchedStocks, { sortable: true })
@@ -1637,13 +1811,16 @@ export default function App() {
                         sortable: true,
                         index: idx,
                         total: displayedWatchedStocks.length,
+                        contextList: displayedWatchedStocks,
                       })
                     )}
                   </div>
                 )
               ) : (
                 <div className="th-surface th-text-muted rounded-2xl border p-8 text-center text-sm">
-                  目前還沒有自選股，點擊任一股票上的星星即可加入！
+                  {watchlistHealthFilter !== 'ALL'
+                    ? '此體檢分類目前無符合的自選股，點擊上方摘要格即可顯示全部。'
+                    : '目前還沒有自選股，點擊任一股票上的星星即可加入！'}
                 </div>
               )}
             </section>
@@ -1752,10 +1929,11 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* 個股詳情 Modal（懶載入） */}
+      {/* 個股詳情 Modal（懶載入，支援上一檔／下一檔連看） */}
       {selectedStock && (
         <Suspense fallback={null}>
           <StockDetailModal
+            key={`${selectedStock.market}_${selectedStock.symbol}`}
             stock={selectedStock}
             skills={skills}
             benchmark={benchmarks[selectedStock.market] || []}
@@ -1763,6 +1941,15 @@ export default function App() {
             userData={userData}
             updatedAt={meta?.updated_at.slice(0, 19)}
             isWatched={userData.watchlist.includes(stockKey(selectedStock))}
+            positionLabel={
+              selectedModalNav ? `${selectedModalNav.idx + 1}/${selectedModalNav.total}` : undefined
+            }
+            onNavigatePrev={
+              selectedModalNav?.prev ? () => setSelectedStock(selectedModalNav.prev) : undefined
+            }
+            onNavigateNext={
+              selectedModalNav?.next ? () => setSelectedStock(selectedModalNav.next) : undefined
+            }
             onToggleWatch={() => toggleWatch(selectedStock)}
             onUpdateNote={(k, note) =>
               setUserData((prev) => ({

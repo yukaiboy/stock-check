@@ -19,6 +19,7 @@ from indicators import (
     compute_multi_timeframe_signals,
     extract_latest_snapshot,
 )
+from notifier import format_daily_report
 from screener import STRATEGIES, evaluate_stock_strategies
 from skill_runner import fallback_rule_analysis, load_skills
 
@@ -134,6 +135,32 @@ class TestStockCheckBackend(unittest.TestCase):
         self.assertEqual(risk_headwind["score"], 37, "加權跌破月線(-10) + VIX>25(-8) 應精準扣 18 分")
         self.assertEqual(risk_headwind["signal"], "bearish")
         self.assertIn("大盤逆風警戒", headwind["tags"])
+
+    def test_notifier_format_daily_report_with_regime_and_mtf(self) -> None:
+        tw_picks = [
+            {
+                "symbol": "2330",
+                "name": "台積電",
+                "close": 1000.0,
+                "pct_1d": 2.35,
+                "mtf_resonance": "bull_resonance",
+                "ai_analysis": {
+                    "overall_score": 78,
+                    "overall_signal": "bullish",
+                    "summary": "多頭三屏共振回踩確認",
+                },
+            }
+        ]
+        msg = format_daily_report(
+            "TW",
+            "2026-12-26 15:30:00",
+            tw_picks,
+            market_regime={"tw_below_ma20": True, "vix_close": 27.4},
+        )
+        self.assertIn("大盤逆風警戒", msg)
+        self.assertIn("VIX 27.4", msg)
+        self.assertIn("[三屏共振]", msg)
+        self.assertIn("🔴", msg)
 
 
 if __name__ == "__main__":

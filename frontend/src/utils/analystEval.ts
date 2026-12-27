@@ -23,6 +23,11 @@ export interface AnalystMetricSummary {
   hits: number;
   hitRatePct: number | null; // null 代表無方向訊號樣本
   bullCount: number;
+  bullHits: number;
+  bullHitRatePct: number | null;
+  bearCount: number;
+  bearHits: number;
+  bearHitRatePct: number | null;
   bullAvgReturnPct: number | null;
   suggestedWeight: number; // 0~1，已套用 5%～45% 上下限防過擬合
 }
@@ -207,10 +212,26 @@ export function evaluateWatchlistAnalysts(
   const catalog = skills.length > 0 ? skills : DEFAULT_SKILLS_FALLBACK;
   const statsMap: Record<
     string,
-    { hits: number; signalCount: number; bullCount: number; bullRetSum: number }
+    {
+      hits: number;
+      signalCount: number;
+      bullCount: number;
+      bullHits: number;
+      bearCount: number;
+      bearHits: number;
+      bullRetSum: number;
+    }
   > = {};
   for (const sk of catalog) {
-    statsMap[sk.id] = { hits: 0, signalCount: 0, bullCount: 0, bullRetSum: 0 };
+    statsMap[sk.id] = {
+      hits: 0,
+      signalCount: 0,
+      bullCount: 0,
+      bullHits: 0,
+      bearCount: 0,
+      bearHits: 0,
+      bullRetSum: 0,
+    };
   }
 
   // 預先建立「加權指數歷史每日是否跌破 MA20」對照表
@@ -408,7 +429,7 @@ export function evaluateWatchlistAnalysts(
         'news-sentiment': newsScore,
       };
 
-      // 累計各分析師命中率與偏多平均報酬（收緊為 ≥65 看多、≤42 看空）
+      // 累計各分析師命中率（含看多/看空雙拆解）與偏多平均報酬（≥65 看多、≤42 看空）
       for (const sk of catalog) {
         const sc = skillScores[sk.id] ?? 50;
         const st = statsMap[sk.id];
@@ -416,10 +437,17 @@ export function evaluateWatchlistAnalysts(
           st.signalCount += 1;
           st.bullCount += 1;
           st.bullRetSum += futurePct;
-          if (futurePct > 0) st.hits += 1;
+          if (futurePct > 0) {
+            st.hits += 1;
+            st.bullHits += 1;
+          }
         } else if (sc <= BEAR_THRESHOLD) {
           st.signalCount += 1;
-          if (futurePct < 0) st.hits += 1;
+          st.bearCount += 1;
+          if (futurePct < 0) {
+            st.hits += 1;
+            st.bearHits += 1;
+          }
         }
       }
 
@@ -494,6 +522,13 @@ export function evaluateWatchlistAnalysts(
         hitRatePct:
           st.signalCount > 0 ? Number(((st.hits / st.signalCount) * 100).toFixed(1)) : null,
         bullCount: st.bullCount,
+        bullHits: st.bullHits,
+        bullHitRatePct:
+          st.bullCount > 0 ? Number(((st.bullHits / st.bullCount) * 100).toFixed(1)) : null,
+        bearCount: st.bearCount,
+        bearHits: st.bearHits,
+        bearHitRatePct:
+          st.bearCount > 0 ? Number(((st.bearHits / st.bearCount) * 100).toFixed(1)) : null,
         bullAvgReturnPct:
           st.bullCount > 0 ? Number((st.bullRetSum / st.bullCount).toFixed(2)) : null,
         suggestedWeight: suggestedWeights[sk.id] ?? sk.weight,
