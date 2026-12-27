@@ -1,30 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
   BarChart3,
-  Bot,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Download,
   Filter,
   Flame,
   GripVertical,
-  KeyRound,
   LayoutGrid,
-  Palette,
+  Loader2,
   PanelLeft,
   Search,
   Settings,
-  Sliders,
   Star,
   TableProperties,
   TrendingDown,
   TrendingUp,
-  Upload,
 } from 'lucide-react';
 import type {
   BenchmarksData,
@@ -40,15 +32,9 @@ import type {
   StockSnapshot,
   ThemeId,
   TradePlan,
-  WeightMode,
 } from './types';
-import {
-  exportUserBackup,
-  loadUserData,
-  parseUserBackup,
-  saveUserData,
-} from './utils/storage';
-import { THEME_LIST, applyFontScaleToDocument, applyThemeToDocument } from './utils/themes';
+import { loadUserData, saveUserData } from './utils/storage';
+import { applyFontScaleToDocument, applyThemeToDocument } from './utils/themes';
 import { getSemanticColors } from './utils/colorScheme';
 import { type MarketRegime, computeLocalSkillAnalysis } from './utils/localAnalysis';
 import {
@@ -56,10 +42,24 @@ import {
   applyWeightsToAnalysis,
   getEffectiveWeights,
 } from './utils/analystEval';
-import { StockDetailModal } from './components/StockDetailModal';
-import { IndexDetailModal } from './components/IndexDetailModal';
-import { AnalystPerformancePage } from './components/AnalystPerformancePage';
 import { InfoTooltip } from './components/InfoTooltip';
+import { MacroIndicesPanel, MiniSparkline } from './components/MacroIndicesPanel';
+
+// 懶載入大型分頁與互動視窗，讓手機首屏下載體積大幅瘦身
+const StockDetailModal = lazy(() =>
+  import('./components/StockDetailModal').then((m) => ({ default: m.StockDetailModal }))
+);
+const IndexDetailModal = lazy(() =>
+  import('./components/IndexDetailModal').then((m) => ({ default: m.IndexDetailModal }))
+);
+const AnalystPerformancePage = lazy(() =>
+  import('./components/AnalystPerformancePage').then((m) => ({
+    default: m.AnalystPerformancePage,
+  }))
+);
+const SettingsPage = lazy(() =>
+  import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 
 type TabKey = 'picks' | 'screener' | 'watchlist' | 'performance' | 'settings';
 
@@ -131,63 +131,6 @@ function ScoreRing({
   );
 }
 
-/** 20 日迷你走勢折線（Sparkline，支援淡色面積陰影） */
-function MiniSparkline({
-  values,
-  isUp,
-  colorConvention,
-  width = 44,
-  height = 18,
-  filled = false,
-}: {
-  values: number[];
-  isUp: boolean;
-  colorConvention: 'tw' | 'us';
-  width?: number;
-  height?: number;
-  filled?: boolean;
-}) {
-  if (values.length < 2) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const padY = 2.5;
-  const coords = values.map((v, i) => {
-    const x = (i / (values.length - 1)) * width;
-    const y = height - ((v - min) / span) * (height - padY * 2) - padY;
-    return [Number(x.toFixed(1)), Number(y.toFixed(1))] as const;
-  });
-  const points = coords.map(([x, y]) => `${x},${y}`).join(' ');
-  const areaPoints = `0,${height} ${points} ${width},${height}`;
-  const stroke =
-    colorConvention === 'tw'
-      ? isUp
-        ? 'var(--up-tw)'
-        : 'var(--down-tw)'
-      : isUp
-        ? 'var(--down-tw)'
-        : 'var(--up-tw)';
-
-  return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      className="shrink-0 overflow-visible"
-    >
-      {filled && <polygon points={areaPoints} fill={stroke} fillOpacity="0.14" />}
-      <polyline
-        fill="none"
-        stroke={stroke}
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={points}
-      />
-    </svg>
-  );
-}
-
 export default function App() {
   const [tab, setTab] = useState<TabKey>('picks');
   const [macroPanelTab, setMacroPanelTab] = useState<'indices' | 'us_leaders'>('indices');
@@ -206,14 +149,12 @@ export default function App() {
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [indicesExpanded, setIndicesExpanded] = useState(true);
-  const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [watchlistSortBy, setWatchlistSortBy] = useState<
     'custom' | 'ai_score' | 'pct_1d' | 'pct_20d' | 'rsi14' | 'vol_ratio' | 'symbol'
   >('custom');
   const [watchlistSortDir, setWatchlistSortDir] = useState<'desc' | 'asc'>('desc');
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // 同步儲存使用者設定與套用 HTML 主題、字體縮放屬性
   useEffect(() => {
@@ -222,17 +163,18 @@ export default function App() {
     applyFontScaleToDocument(userData.fontScale);
   }, [userData]);
 
-  const fetchAllData = async () => {
+  const fetchAllData = async (forceNoCache = false) => {
     setLoading(true);
     setLoadError(null);
+    const reqInit: RequestInit = forceNoCache ? { cache: 'no-store' } : {};
     try {
       const [metaRes, picksRes, screenerRes, skillsRes, benchRes, idxRes] = await Promise.all([
-        fetch('./data/meta.json'),
-        fetch('./data/daily_picks.json'),
-        fetch('./data/screener.json'),
-        fetch('./data/skills_manifest.json'),
-        fetch('./data/benchmarks.json'),
-        fetch('./data/indices.json'),
+        fetch('./data/meta.json', reqInit),
+        fetch('./data/daily_picks.json', reqInit),
+        fetch('./data/screener.json', reqInit),
+        fetch('./data/skills_manifest.json', reqInit),
+        fetch('./data/benchmarks.json', reqInit),
+        fetch('./data/indices.json', reqInit),
       ]);
       if (!metaRes.ok || !picksRes.ok || !screenerRes.ok) {
         throw new Error('找不到盤後靜態資料，請先執行 Python 管線或等待 GitHub Actions 完成首次更新。');
@@ -668,21 +610,6 @@ export default function App() {
     if (idx === -1 || nextIdx < 0 || nextIdx >= keys.length) return;
     [keys[idx], keys[nextIdx]] = [keys[nextIdx], keys[idx]];
     applyReorderedWatchlist(keys);
-  };
-
-  const handleImportFile = (file: File | undefined) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const next = parseUserBackup(String(reader.result || ''), userData);
-        setUserData(next);
-        setBackupMessage(`已成功匯入 ${next.watchlist.length} 檔自選股與筆記設定！`);
-      } catch {
-        setBackupMessage('匯入失敗：JSON 格式不正確。');
-      }
-    };
-    reader.readAsText(file);
   };
 
   /** 精緻卡片視圖（強制單行標籤 ＋ 底部嚴格置底，每張卡片高度 100% 一致） */
@@ -1412,159 +1339,23 @@ export default function App() {
         {tab === 'picks' && (
           <section className="space-y-5">
             {/* 關鍵指數 ＋ 美股前 10 大風向龍頭看板 */}
-            {(indices.length > 0 || usLeaders.length > 0) && (
-              <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <div className="th-subtle inline-flex max-w-full rounded-xl border p-1 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMacroPanelTab('indices');
-                          setIndicesExpanded(true);
-                        }}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 ${
-                          macroPanelTab === 'indices' ? 'th-accent-btn' : 'th-text-sub'
-                        }`}
-                      >
-                        <TrendingUp className="hidden h-3.5 w-3.5 sm:inline" />
-                        關鍵指數 ({indices.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMacroPanelTab('us_leaders');
-                          setIndicesExpanded(true);
-                        }}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 ${
-                          macroPanelTab === 'us_leaders' ? 'th-accent-btn' : 'th-text-sub'
-                        }`}
-                      >
-                        美股龍頭 ({usLeaders.length})
-                      </button>
-                    </div>
-                    <span className="th-text-muted hidden text-[0.75rem] sm:inline">
-                      {macroPanelTab === 'indices'
-                        ? '點擊卡片查看近 3 年 K 線'
-                        : 'AI / 半導體前 10 大連動指標股，點擊看完整看盤'}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIndicesExpanded((v) => !v)}
-                    className="th-subtle th-text-sub inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[0.75rem] font-medium transition hover:opacity-85"
-                  >
-                    {indicesExpanded ? (
-                      <>
-                        收合 <ChevronUp className="h-3.5 w-3.5" />
-                      </>
-                    ) : (
-                      <>
-                        展開 <ChevronDown className="h-3.5 w-3.5" />
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {indicesExpanded && macroPanelTab === 'indices' && (
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
-                    {indices.map((idx) => (
-                      <button
-                        key={idx.id}
-                        type="button"
-                        onClick={() => setSelectedIndex(idx)}
-                        className="th-subtle th-surface-hover flex min-w-0 flex-col justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition sm:px-3 sm:py-2.5"
-                      >
-                        <div className="th-text-muted truncate text-[0.75rem] font-medium">
-                          {idx.name}
-                        </div>
-                        <div className="th-text truncate font-mono text-sm font-bold">
-                          {idx.close.toLocaleString()}
-                          {idx.unit}
-                        </div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span
-                            className={`font-mono text-[0.75rem] font-semibold whitespace-nowrap ${formatPctClass(idx.pct_1d)}`}
-                          >
-                            {idx.pct_1d >= 0 ? `+${idx.pct_1d.toFixed(2)}%` : `${idx.pct_1d.toFixed(2)}%`}
-                          </span>
-                          <MiniSparkline
-                            values={idx.sparkline}
-                            isUp={idx.pct_1d >= 0}
-                            colorConvention={userData.colorConvention}
-                            width={40}
-                            height={16}
-                          />
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {indicesExpanded && macroPanelTab === 'us_leaders' && (
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5">
-                    {usLeaders.map((us) => {
-                      const pct = us.pct_1d ?? 0;
-                      const watched = userData.watchlist.includes(stockKey(us));
-                      return (
-                        <div
-                          key={stockKey(us)}
-                          onClick={() => setSelectedStock(us)}
-                          className="th-subtle th-surface-hover flex min-w-0 cursor-pointer flex-col justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition sm:px-3 sm:py-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="flex min-w-0 items-center gap-1">
-                              <span className="th-text shrink-0 font-mono text-xs font-bold">
-                                {us.symbol}
-                              </span>
-                              <span className="th-text-muted truncate text-[0.6875rem]">
-                                {us.name}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleWatch(us);
-                              }}
-                              className="th-text-muted shrink-0 p-0.5 hover:text-amber-500"
-                              title={watched ? '移出自選股' : '加入自選股'}
-                            >
-                              <Star
-                                className="h-3.5 w-3.5"
-                                fill={watched ? '#f59e0b' : 'none'}
-                                color={watched ? '#f59e0b' : 'currentColor'}
-                              />
-                            </button>
-                          </div>
-                          <div className="th-text truncate font-mono text-sm font-bold">
-                            {us.close}
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span
-                              className={`font-mono text-[0.75rem] font-semibold whitespace-nowrap ${formatPctClass(us.pct_1d)}`}
-                            >
-                              {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
-                            </span>
-                            {us.sparkline && us.sparkline.length >= 2 && (
-                              <MiniSparkline
-                                values={us.sparkline}
-                                isUp={(us.pct_20d ?? 0) >= 0}
-                                colorConvention={userData.colorConvention}
-                                width={40}
-                                height={16}
-                                filled
-                              />
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            <MacroIndicesPanel
+              indices={indices}
+              usLeaders={usLeaders}
+              macroPanelTab={macroPanelTab}
+              indicesExpanded={indicesExpanded}
+              colorConvention={userData.colorConvention}
+              watchlist={userData.watchlist}
+              onChangePanelTab={(next) => {
+                setMacroPanelTab(next);
+                setIndicesExpanded(true);
+              }}
+              onToggleExpanded={() => setIndicesExpanded((v) => !v)}
+              onSelectIndex={setSelectedIndex}
+              onSelectStock={setSelectedStock}
+              onToggleWatch={toggleWatch}
+              formatPctClass={formatPctClass}
+            />
 
             {/* 台股每日精選標題列 */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1860,420 +1651,60 @@ export default function App() {
 
           {/* === 頁籤 4：分析師績效與動態權重 === */}
           {tab === 'performance' && (
-            <AnalystPerformancePage
-              watchedStocks={watchedStocks}
-              skills={skills}
-              twBenchmark={benchmarks.TW || []}
-              userData={userData}
-              onChangeHorizon={(h: EvalHorizon) =>
-                setUserData((prev) => ({ ...prev, evalHorizon: h }))
+            <Suspense
+              fallback={
+                <div className="th-surface th-text-muted flex h-48 items-center justify-center rounded-2xl border text-sm">
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-[var(--accent)]" />
+                  載入分析師績效模組中...
+                </div>
               }
-              onApplyDynamicWeights={(weights, mode) =>
-                setUserData((prev) => ({
-                  ...prev,
-                  weightMode: mode,
-                  dynamicWeights: weights,
-                  customWeights: mode === 'custom' ? weights : prev.customWeights,
-                }))
-              }
-              onSyncDynamicWeights={(weights) =>
-                setUserData((prev) => ({ ...prev, dynamicWeights: weights }))
-              }
-            />
+            >
+              <AnalystPerformancePage
+                watchedStocks={watchedStocks}
+                skills={skills}
+                twBenchmark={benchmarks.TW || []}
+                userData={userData}
+                onChangeHorizon={(h: EvalHorizon) =>
+                  setUserData((prev) => ({ ...prev, evalHorizon: h }))
+                }
+                onApplyDynamicWeights={(weights, mode) =>
+                  setUserData((prev) => ({
+                    ...prev,
+                    weightMode: mode,
+                    dynamicWeights: weights,
+                    customWeights: mode === 'custom' ? weights : prev.customWeights,
+                  }))
+                }
+                onSyncDynamicWeights={(weights) =>
+                  setUserData((prev) => ({ ...prev, dynamicWeights: weights }))
+                }
+              />
+            </Suspense>
           )}
 
           {/* === 頁籤 5：設定、主題與 Skills === */}
           {tab === 'settings' && (
-            <section className="space-y-4">
-              {/* 分析師啟用與自訂權重管理 */}
-              <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="th-text flex items-center gap-2 text-sm font-bold">
-                    <Sliders className="h-4 w-4 text-[var(--accent)]" />
-                    分析師啟用與評分權重設定
-                  </div>
-                  <div className="th-subtle inline-flex rounded-xl border p-1 text-xs">
-                    {(
-                      [
-                        { id: 'default', label: '系統預設' },
-                        { id: 'custom', label: '手動自訂' },
-                        { id: 'dynamic', label: '自動動態權重' },
-                      ] as Array<{ id: WeightMode; label: string }>
-                    ).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setUserData((prev) => ({ ...prev, weightMode: m.id }))}
-                        className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                          userData.weightMode === m.id ? 'th-accent-btn' : 'th-text-sub'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
+            <Suspense
+              fallback={
+                <div className="th-surface th-text-muted flex h-48 items-center justify-center rounded-2xl border text-sm">
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-[var(--accent)]" />
+                  載入設定頁面中...
                 </div>
-
-                <p className="th-text-muted mt-1.5 text-xs">
-                  勾選要參與總分統算的專科分析師；切換至「手動自訂」可自由拖拉權重（系統自動歸一化為 100%），或至「分析師績效」頁開啟依歷史準度調整的「自動動態權重」。
-                </p>
-
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                  {skillCatalog.map((sk) => {
-                    const isEnabled =
-                      userData.enabledSkills.length === 0 ||
-                      userData.enabledSkills.includes(sk.id);
-                    const effPct = Math.round((effectiveWeights[sk.id] ?? 0) * 100);
-                    const sliderVal = Math.round(
-                      (userData.customWeights[sk.id] ?? sk.weight) * 100
-                    );
-
-                    const toggleEnabled = () => {
-                      const allIds = skillCatalog.map((x) => x.id);
-                      const current =
-                        userData.enabledSkills.length === 0 ? allIds : userData.enabledSkills;
-                      if (current.includes(sk.id)) {
-                        if (current.length <= 1) return; // 至少保留一位分析師
-                        setUserData((prev) => ({
-                          ...prev,
-                          enabledSkills: current.filter((id) => id !== sk.id),
-                        }));
-                      } else {
-                        const next = [...current, sk.id];
-                        setUserData((prev) => ({
-                          ...prev,
-                          enabledSkills: next.length === allIds.length ? [] : next,
-                        }));
-                      }
-                    };
-
-                    return (
-                      <div
-                        key={sk.id}
-                        className={`th-subtle rounded-xl border p-3 transition ${
-                          isEnabled ? '' : 'opacity-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">
-                            <input
-                              type="checkbox"
-                              checked={isEnabled}
-                              onChange={toggleEnabled}
-                              className="h-4 w-4 rounded accent-[var(--accent)]"
-                            />
-                            <span className="th-text">{sk.display_name}</span>
-                          </label>
-                          <span className="th-accent-soft rounded border px-2 py-0.5 font-mono text-[0.6875rem] font-bold">
-                            實際 {effPct}%
-                          </span>
-                        </div>
-
-                        {userData.weightMode === 'custom' && isEnabled && (
-                          <div className="mt-2.5 flex items-center gap-2">
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              value={sliderVal}
-                              onChange={(e) => {
-                                const val = Number(e.target.value) / 100;
-                                setUserData((prev) => ({
-                                  ...prev,
-                                  customWeights: { ...prev.customWeights, [sk.id]: val },
-                                }));
-                              }}
-                              className="h-1.5 flex-1 cursor-pointer accent-[var(--accent)]"
-                            />
-                            <span className="th-text-sub w-10 text-right font-mono text-[0.75rem]">
-                              {sliderVal}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setTab('performance')}
-                    className="font-medium text-[var(--accent)] hover:underline"
-                  >
-                    前往「分析師績效」驗證準度與計算動態權重 →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setUserData((prev) => ({
-                        ...prev,
-                        enabledSkills: [],
-                        weightMode: 'default',
-                        customWeights: {},
-                      }))
-                    }
-                    className="th-text-muted underline hover:opacity-80"
-                  >
-                    重設為全部啟用與系統預設權重
-                  </button>
-                </div>
-              </div>
-
-              {/* 4 套金融主題大卡選擇 */}
-              <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                <div className="th-text flex items-center gap-2 text-sm font-bold">
-                  <Palette className="h-4 w-4 text-[var(--accent)]" />
-                  介面與 K 線圖表主題（即時同步套用）
-                </div>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {THEME_LIST.map((t) => {
-                    const active = userData.theme === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setTheme(t.id)}
-                        className={`flex flex-col rounded-2xl border p-3 text-left transition ${
-                          active
-                            ? 'th-accent-soft ring-2 ring-[var(--accent)]'
-                            : 'th-subtle hover:opacity-90'
-                        }`}
-                      >
-                        <div
-                          className="mb-2.5 flex h-12 w-full items-end justify-between rounded-xl border p-2"
-                          style={{
-                            backgroundColor: t.swatches[0],
-                            borderColor: t.swatches[2],
-                          }}
-                        >
-                          <div className="flex gap-1">
-                            <span
-                              className="h-4 w-4 rounded"
-                              style={{ backgroundColor: t.swatches[1] }}
-                            />
-                            <span
-                              className="h-4 w-8 rounded"
-                              style={{ backgroundColor: t.swatches[2] }}
-                            />
-                          </div>
-                          {active && (
-                            <span
-                              className="rounded-full p-0.5 text-white"
-                              style={{ backgroundColor: t.swatches[2] }}
-                            >
-                              <Check className="h-3 w-3" />
-                            </span>
-                          )}
-                        </div>
-                        <div className="th-text text-xs font-bold">{t.name}</div>
-                        <div className="th-text-muted mt-0.5 text-[0.6875rem]">{t.subtitle}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* AI 會診 API 設定（Gemini 原生 / OpenAI 相容） */}
-              <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                <div className="th-text flex items-center gap-2 text-sm font-bold">
-                  <KeyRound className="h-4 w-4 text-[var(--accent)]" />
-                  個人 AI API Key（選填，用於任意個股即時 AI 會診）
-                </div>
-                <p className="th-text-muted mt-1 text-xs">
-                  此金鑰僅儲存在你的手機瀏覽器本地（localStorage），絕不會上傳至任何伺服器（直接傳你所選的 AI 供應商）。
-                </p>
-
-                {/* 供應商切換 */}
-                <div className="mt-3 flex gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setUserData((p) => ({ ...p, aiProvider: 'gemini' }))}
-                    className={`flex-1 rounded-xl border py-2 font-medium transition ${
-                      userData.aiProvider === 'gemini' ? 'th-accent-soft' : 'th-subtle th-text-sub'
-                    }`}
-                  >
-                    Gemini（免費）
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUserData((p) => ({ ...p, aiProvider: 'openai' }))}
-                    className={`flex-1 rounded-xl border py-2 font-medium transition ${
-                      userData.aiProvider === 'openai' ? 'th-accent-soft' : 'th-subtle th-text-sub'
-                    }`}
-                  >
-                    OpenAI 相容 API
-                  </button>
-                </div>
-
-                {userData.aiProvider === 'gemini' ? (
-                  <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
-                    <input
-                      type="password"
-                      value={userData.geminiApiKey}
-                      onChange={(e) =>
-                        setUserData((prev) => ({ ...prev, geminiApiKey: e.target.value }))
-                      }
-                      placeholder="貼上你的 Gemini API Key"
-                      className="th-input rounded-xl border px-3 py-2 text-xs sm:col-span-2"
-                    />
-                    <input
-                      type="text"
-                      value={userData.geminiModel}
-                      onChange={(e) =>
-                        setUserData((prev) => ({ ...prev, geminiModel: e.target.value }))
-                      }
-                      placeholder="模型名稱（預設 gemini-helium）"
-                      className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
-                    />
-                  </div>
-                ) : (
-                  <div className="mt-3 grid gap-2.5">
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      <input
-                        type="password"
-                        value={userData.openaiApiKey}
-                        onChange={(e) =>
-                          setUserData((prev) => ({ ...prev, openaiApiKey: e.target.value }))
-                        }
-                        placeholder="API Key（sk-... 或供應商金鑰）"
-                        className="th-input rounded-xl border px-3 py-2 text-xs sm:col-span-2"
-                      />
-                      <input
-                        type="text"
-                        value={userData.openaiModel}
-                        onChange={(e) =>
-                          setUserData((prev) => ({ ...prev, openaiModel: e.target.value }))
-                        }
-                        placeholder="模型名稱（預設 gpt-4o-mini）"
-                        className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
-                      />
-                    </div>
-                    <input
-                      type="url"
-                      value={userData.openaiBaseUrl}
-                      onChange={(e) =>
-                        setUserData((prev) => ({ ...prev, openaiBaseUrl: e.target.value }))
-                      }
-                      placeholder="Base URL（如 https://api.openai.com/v1、https://openrouter.ai/api/v1、http://localhost:11434/v1）"
-                      className="th-input rounded-xl border px-3 py-2 font-mono text-xs"
-                    />
-                    <p className="th-text-muted text-[0.6875rem]">
-                      支援任何 OpenAI 相容端點：OpenAI、OpenRouter、Groq、Ollama、LM Studio、vLLM 等。
-                      部分供應商不支援 json_schema 結構化輸出，若解析失敗請改用支援 structured output 的模型。
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* 漲跌配色、字體大小與備份匯出 */}
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                  <h3 className="th-text text-sm font-bold">漲跌顏色習慣</h3>
-                  <div className="mt-3 flex gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setUserData((p) => ({ ...p, colorConvention: 'tw' }))}
-                      className={`flex-1 rounded-xl border py-2 font-medium transition ${
-                        userData.colorConvention === 'tw' ? 'th-accent-soft' : 'th-subtle th-text-sub'
-                      }`}
-                    >
-                      台股（紅漲綠跌）
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUserData((p) => ({ ...p, colorConvention: 'us' }))}
-                      className={`flex-1 rounded-xl border py-2 font-medium transition ${
-                        userData.colorConvention === 'us' ? 'th-accent-soft' : 'th-subtle th-text-sub'
-                      }`}
-                    >
-                      美股（綠漲紅跌）
-                    </button>
-                  </div>
-                </div>
-
-                <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                  <h3 className="th-text text-sm font-bold">字體大小</h3>
-                  <div className="mt-3 flex gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setUserData((p) => ({ ...p, fontScale: 'normal' }))}
-                      className={`flex-1 rounded-xl border py-2 font-medium transition ${
-                        userData.fontScale === 'normal' ? 'th-accent-soft' : 'th-subtle th-text-sub'
-                      }`}
-                    >
-                      標準（100%）
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUserData((p) => ({ ...p, fontScale: 'large' }))}
-                      className={`flex-1 rounded-xl border py-2 font-medium transition ${
-                        userData.fontScale === 'large' ? 'th-accent-soft' : 'th-subtle th-text-sub'
-                      }`}
-                    >
-                      放大（115%）
-                    </button>
-                  </div>
-                </div>
-
-                <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                  <h3 className="th-text text-sm font-bold">自選股、筆記與試算備份</h3>
-                  <div className="mt-3 flex gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => exportUserBackup(userData)}
-                      className="th-subtle th-text inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
-                    >
-                      <Download className="h-3.5 w-3.5" /> 匯出 JSON
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="th-subtle th-text inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
-                    >
-                      <Upload className="h-3.5 w-3.5" /> 匯入 JSON
-                    </button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="application/json"
-                      className="hidden"
-                      onChange={(e) => handleImportFile(e.target.files?.[0])}
-                    />
-                  </div>
-                  {backupMessage && (
-                    <p className="mt-2 text-xs text-emerald-500">{backupMessage}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* 已載入的標準 Agent Skills 總覽 */}
-              <div className="th-surface rounded-2xl border p-4 shadow-sm">
-                <div className="th-text flex items-center gap-2 text-sm font-bold">
-                  <Bot className="h-4 w-4 text-[var(--accent)]" />
-                  已載入的專科 Agent Skills ({skills.length})
-                </div>
-                <p className="th-text-muted mt-1 text-xs">
-                  只要在專案 <code className="text-[var(--accent)]">skills/</code> 目錄新增或修改{' '}
-                  <code className="text-[var(--accent)]">SKILL.md</code>，排程與本 App 會自動同步套用。
-                </p>
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {skills.map((sk) => (
-                    <div key={sk.id} className="th-subtle rounded-xl border p-3">
-                      <div className="flex items-center justify-between">
-                        <span className="th-text text-xs font-bold">{sk.display_name}</span>
-                        <span className="th-accent-soft rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold">
-                          權重 {Math.round(sk.weight * 100)}%
-                        </span>
-                      </div>
-                      <p className="th-text-sub mt-1.5 text-xs leading-relaxed">{sk.description}</p>
-                      <div className="th-text-muted mt-2 font-mono text-[0.6875rem]">{sk.path}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
+              }
+            >
+              <SettingsPage
+                userData={userData}
+                skills={skills}
+                skillCatalog={skillCatalog}
+                effectiveWeights={effectiveWeights}
+                meta={meta}
+                loadingData={loading}
+                onUpdateUserData={setUserData}
+                onSelectTheme={setTheme}
+                onGoPerformance={() => setTab('performance')}
+                onCheckRefresh={() => fetchAllData(true)}
+              />
+            </Suspense>
           )}
         </main>
       </div>
@@ -2309,41 +1740,45 @@ export default function App() {
         })}
       </nav>
 
-      {/* 指數 3 年走勢詳情 Modal */}
+      {/* 指數 3 年走勢詳情 Modal（懶載入） */}
       {selectedIndex && (
-        <IndexDetailModal
-          index={selectedIndex}
-          userData={userData}
-          updatedAt={meta?.updated_at.slice(0, 19)}
-          onClose={() => setSelectedIndex(null)}
-        />
+        <Suspense fallback={null}>
+          <IndexDetailModal
+            index={selectedIndex}
+            userData={userData}
+            updatedAt={meta?.updated_at.slice(0, 19)}
+            onClose={() => setSelectedIndex(null)}
+          />
+        </Suspense>
       )}
 
-      {/* 個股詳情 Modal */}
+      {/* 個股詳情 Modal（懶載入） */}
       {selectedStock && (
-        <StockDetailModal
-          stock={selectedStock}
-          skills={skills}
-          benchmark={benchmarks[selectedStock.market] || []}
-          marketRegime={marketRegime}
-          userData={userData}
-          updatedAt={meta?.updated_at.slice(0, 19)}
-          isWatched={userData.watchlist.includes(stockKey(selectedStock))}
-          onToggleWatch={() => toggleWatch(selectedStock)}
-          onUpdateNote={(k, note) =>
-            setUserData((prev) => ({
-              ...prev,
-              stockNotes: { ...prev.stockNotes, [k]: note },
-            }))
-          }
-          onUpdateTradePlan={(k, nextPlan: TradePlan) =>
-            setUserData((prev) => ({
-              ...prev,
-              tradePlans: { ...prev.tradePlans, [k]: nextPlan },
-            }))
-          }
-          onClose={() => setSelectedStock(null)}
-        />
+        <Suspense fallback={null}>
+          <StockDetailModal
+            stock={selectedStock}
+            skills={skills}
+            benchmark={benchmarks[selectedStock.market] || []}
+            marketRegime={marketRegime}
+            userData={userData}
+            updatedAt={meta?.updated_at.slice(0, 19)}
+            isWatched={userData.watchlist.includes(stockKey(selectedStock))}
+            onToggleWatch={() => toggleWatch(selectedStock)}
+            onUpdateNote={(k, note) =>
+              setUserData((prev) => ({
+                ...prev,
+                stockNotes: { ...prev.stockNotes, [k]: note },
+              }))
+            }
+            onUpdateTradePlan={(k, nextPlan: TradePlan) =>
+              setUserData((prev) => ({
+                ...prev,
+                tradePlans: { ...prev.tradePlans, [k]: nextPlan },
+              }))
+            }
+            onClose={() => setSelectedStock(null)}
+          />
+        </Suspense>
       )}
     </div>
   );
