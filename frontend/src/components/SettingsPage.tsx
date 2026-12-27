@@ -22,6 +22,7 @@ import { THEME_LIST } from '../utils/themes';
 import {
   decodeSyncCode,
   encodeSyncCode,
+  estimateLocalStorageBytes,
   exportUserBackup,
   parseUserBackup,
 } from '../utils/storage';
@@ -552,6 +553,42 @@ export function SettingsPage({
             </div>
           )}
           {backupMessage && <p className="mt-2 text-xs text-emerald-500">{backupMessage}</p>}
+
+          {/* 本機儲存空間與資料健康診斷 */}
+          {(() => {
+            const usedKb = (estimateLocalStorageBytes() / 1024).toFixed(1);
+            const posCount = Object.values(userData.positions).filter(
+              (p) => Number(p.shares) > 0 && Number(p.avgCost) > 0
+            ).length;
+            return (
+              <div className="th-border mt-3 space-y-1.5 border-t pt-2.5 text-[0.6875rem]">
+                <div className="th-text-muted flex flex-wrap items-center justify-between gap-2 font-mono">
+                  <span>本機用量：{usedKb} KB / 5,120 KB</span>
+                  <span>
+                    自選 {userData.watchlist.length} · 持股 {posCount} · 覆盤{' '}
+                    {userData.tradeJournal.length} · 策略 {userData.savedScreenerPresets.length}
+                  </span>
+                </div>
+                {userData.dailyScoreLogs.length > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="th-text-muted">
+                      實盤打卡暫存：{userData.dailyScoreLogs.length} 筆
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateUserData((p) => ({ ...p, dailyScoreLogs: [] }));
+                        setBackupMessage('已清理舊實盤打卡暫存（自選股、持股與覆盤皆完整保留）。');
+                      }}
+                      className="text-xs font-medium text-[var(--accent)] hover:underline"
+                    >
+                      清理舊打卡紀錄
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

@@ -46,11 +46,7 @@ import { InfoTooltip } from './components/InfoTooltip';
 import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
 import { StockCard } from './components/StockCard';
 import { StockTable } from './components/StockTable';
-import {
-  WatchlistPage,
-  type WatchlistHealthFilter,
-  type WatchlistSortBy,
-} from './components/WatchlistPage';
+import type { WatchlistHealthFilter, WatchlistSortBy } from './components/WatchlistPage';
 import {
   buildWatchlistCsv,
   calcPositionPnl,
@@ -62,6 +58,9 @@ import {
 // 懶載入大型分頁與互動視窗，讓手機首屏下載體積大幅瘦身
 const ScreenerPage = lazy(() =>
   import('./components/ScreenerPage').then((m) => ({ default: m.ScreenerPage }))
+);
+const WatchlistPage = lazy(() =>
+  import('./components/WatchlistPage').then((m) => ({ default: m.WatchlistPage }))
 );
 const StockDetailModal = lazy(() =>
   import('./components/StockDetailModal').then((m) => ({ default: m.StockDetailModal }))
@@ -1478,48 +1477,57 @@ export default function App() {
             </Suspense>
           )}
 
-          {/* === 頁籤 3：自選股 === */}
+          {/* === 頁籤 3：自選股（懶載入） === */}
           {tab === 'watchlist' && (
-            <WatchlistPage
-              watchedStocks={watchedStocks}
-              displayedWatchedStocks={displayedWatchedStocks}
-              watchlistGroups={userData.watchlistGroups}
-              activeGroupId={activeGroupId}
-              watchlistSortBy={watchlistSortBy}
-              watchlistSortDir={watchlistSortDir}
-              watchlistHealth={watchlistHealth}
-              watchlistHealthFilter={watchlistHealthFilter}
-              portfolioSummary={portfolioSummary}
-              batchMode={batchMode}
-              batchSelectedKeys={batchSelectedKeys}
-              reportCopied={reportCopied}
-              viewMode={userData.viewMode}
-              sem={sem}
-              onChangeSortBy={setWatchlistSortBy}
-              onToggleSortDir={() =>
-                setWatchlistSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
+            <Suspense
+              fallback={
+                <div className="th-surface th-text-muted flex h-48 items-center justify-center rounded-2xl border text-sm">
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-[var(--accent)]" />
+                  載入自選股戰情室中...
+                </div>
               }
-              onToggleBatchMode={() => {
-                setBatchMode((v) => !v);
-                setBatchSelectedKeys([]);
-              }}
-              onSelectAllBatch={() =>
-                setBatchSelectedKeys(displayedWatchedStocks.map((s) => stockKey(s)))
-              }
-              onClearBatch={() => setBatchSelectedKeys([])}
-              onBatchAddToGroup={handleBatchAddToGroup}
-              onBatchRemove={handleBatchRemoveWatchlist}
-              onSelectGroup={setActiveGroupId}
-              onCreateGroup={handleCreateWatchlistGroup}
-              onDeleteGroup={handleDeleteWatchlistGroup}
-              onSelectHealthFilter={setWatchlistHealthFilter}
-              onExportCsv={handleExportWatchlistCsv}
-              onCopyReport={handleCopyWatchlistReport}
-              onGoScreener={() => setTab('screener')}
-              renderViewToggle={renderViewToggle}
-              renderStockTable={renderStockTable}
-              renderStockCard={renderStockCard}
-            />
+            >
+              <WatchlistPage
+                watchedStocks={watchedStocks}
+                displayedWatchedStocks={displayedWatchedStocks}
+                watchlistGroups={userData.watchlistGroups}
+                activeGroupId={activeGroupId}
+                watchlistSortBy={watchlistSortBy}
+                watchlistSortDir={watchlistSortDir}
+                watchlistHealth={watchlistHealth}
+                watchlistHealthFilter={watchlistHealthFilter}
+                portfolioSummary={portfolioSummary}
+                batchMode={batchMode}
+                batchSelectedKeys={batchSelectedKeys}
+                reportCopied={reportCopied}
+                viewMode={userData.viewMode}
+                sem={sem}
+                onChangeSortBy={setWatchlistSortBy}
+                onToggleSortDir={() =>
+                  setWatchlistSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
+                }
+                onToggleBatchMode={() => {
+                  setBatchMode((v) => !v);
+                  setBatchSelectedKeys([]);
+                }}
+                onSelectAllBatch={() =>
+                  setBatchSelectedKeys(displayedWatchedStocks.map((s) => stockKey(s)))
+                }
+                onClearBatch={() => setBatchSelectedKeys([])}
+                onBatchAddToGroup={handleBatchAddToGroup}
+                onBatchRemove={handleBatchRemoveWatchlist}
+                onSelectGroup={setActiveGroupId}
+                onCreateGroup={handleCreateWatchlistGroup}
+                onDeleteGroup={handleDeleteWatchlistGroup}
+                onSelectHealthFilter={setWatchlistHealthFilter}
+                onExportCsv={handleExportWatchlistCsv}
+                onCopyReport={handleCopyWatchlistReport}
+                onGoScreener={() => setTab('screener')}
+                renderViewToggle={renderViewToggle}
+                renderStockTable={renderStockTable}
+                renderStockCard={renderStockCard}
+              />
+            </Suspense>
           )}
 
           {/* === 頁籤 4：分析師績效與動態權重 === */}

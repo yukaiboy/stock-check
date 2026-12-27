@@ -253,9 +253,17 @@ export function StockCard({
         </div>
       </div>
 
-      {/* 第二行：左側放持股損益 / 籌碼法人 / 殖利率，右側放近 20 日迷你走勢線 */}
+      {/* 第二行：左側放持股損益 / 三屏共振 / 籌碼法人 / 殖利率，右側放近 20 日迷你走勢線 */}
       <div className="mt-2 flex h-7 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
+          {s.mtf_resonance === 'bull_resonance' && (
+            <span
+              title="多週期三屏共振：月 K 戰略多頭 ＋ 週 K 縮量回踩就位 ＋ 日 K 二次確認觸發"
+              className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[0.6875rem] font-semibold ${sem.posBadge}`}
+            >
+              三屏共振
+            </span>
+          )}
           {positionPnl && (
             <span
               title={`${positionPnl.direction === 'short' ? '空單' : '持股'} ${positionPnl.shares.toLocaleString()} 股｜均價 ${positionPnl.avgCost}｜未實現 ${positionPnl.pnlAmount >= 0 ? '+' : ''}${positionPnl.pnlAmount.toLocaleString()}`}

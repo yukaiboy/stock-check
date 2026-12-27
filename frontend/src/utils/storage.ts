@@ -110,6 +110,16 @@ export function saveUserData(data: LocalUserData): void {
   }
 }
 
+/** 估算 Stock-Check 目前在 localStorage 使用的位元組數（供設定頁健康診斷） */
+export function estimateLocalStorageBytes(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || '';
+    return new TextEncoder().encode(raw).length;
+  } catch {
+    return 0;
+  }
+}
+
 /** 產生安全備份物件（嚴格剔除所有敏感 API Key，避免匯出或同步時外洩） */
 function buildSafeBackupPayload(data: LocalUserData) {
   return {

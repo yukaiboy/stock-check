@@ -6,6 +6,7 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Clock,
+  Download,
   Loader2,
   Sliders,
   Sparkles,
@@ -26,6 +27,7 @@ import {
   getEffectiveWeights,
 } from '../utils/analystEval';
 import { getSemanticColors } from '../utils/colorScheme';
+import { buildAnalystPerformanceCsv } from '../utils/marketAnalytics';
 import { InfoTooltip } from './InfoTooltip';
 import { TradeJournalTab } from './TradeJournalTab';
 
@@ -302,6 +304,40 @@ export function AnalystPerformancePage({
               <Sliders className="h-3.5 w-3.5" />
               套用為手動權重
             </button>
+            {subView === 'replay' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const csv = buildAnalystPerformanceCsv(
+                    evalResult.analysts.map((a) => ({
+                      displayName: a.displayName,
+                      signalCount: a.signalCount,
+                      hitRatePct: a.hitRatePct,
+                      bullCount: a.bullCount,
+                      bullHitRatePct: a.bullHitRatePct,
+                      bearCount: a.bearCount,
+                      bearHitRatePct: a.bearHitRatePct,
+                      avgBullReturnPct: a.bullAvgReturnPct,
+                      currentWeight: effectiveWeights[a.skillId] ?? 0,
+                      suggestedWeight: a.suggestedWeight,
+                    })),
+                    userData.evalHorizon
+                  );
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `stock-check-analysts-T${userData.evalHorizon}-${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="th-subtle th-text-sub inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:opacity-85"
+                title="匯出分析師 60 日績效報表為 Excel CSV（含 UTF-8 BOM）"
+              >
+                <Download className="h-3.5 w-3.5" />
+                匯出 CSV
+              </button>
+            )}
           </div>
         )}
       </div>

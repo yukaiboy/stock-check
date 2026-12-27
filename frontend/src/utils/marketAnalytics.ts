@@ -630,6 +630,57 @@ export function buildTradeJournalCsv(entries: TradeJournalEntry[]): string {
 }
 
 /**
+ * 產生 Excel 友善的「分析師 60 日績效驗證報表 CSV」（含 UTF-8 BOM）。
+ */
+export function buildAnalystPerformanceCsv(
+  analysts: Array<{
+    displayName: string;
+    signalCount: number;
+    hitRatePct: number | null;
+    bullCount: number;
+    bullHitRatePct: number | null;
+    bearCount: number;
+    bearHitRatePct: number | null;
+    avgBullReturnPct: number | null;
+    currentWeight: number;
+    suggestedWeight: number;
+  }>,
+  horizonDays: number
+): string {
+  const header = [
+    '分析師',
+    `驗證週期`,
+    '有效訊號數',
+    '總命中率(%)',
+    '看多訊號數',
+    '看多勝率(%)',
+    '看空訊號數',
+    '看空勝率(%)',
+    '偏多平均報酬(%)',
+    '目前權重(%)',
+    '建議動態權重(%)',
+  ];
+  const rows = analysts.map((a) =>
+    [
+      a.displayName,
+      `T+${horizonDays}`,
+      a.signalCount,
+      a.hitRatePct ?? '',
+      a.bullCount,
+      a.bullHitRatePct ?? '',
+      a.bearCount,
+      a.bearHitRatePct ?? '',
+      a.avgBullReturnPct ?? '',
+      Math.round(a.currentWeight * 100),
+      Math.round(a.suggestedWeight * 100),
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+  return `\uFEFF${header.join(',')}\r\n${rows.join('\r\n')}`;
+}
+
+/**
  * 產生排版整齊的繁體中文純文字「個股 AI 會診摘要」，供一鍵複製分享或貼入交易筆記。
  */
 export function formatAiConsultSummary(params: {

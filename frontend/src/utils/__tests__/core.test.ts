@@ -17,6 +17,7 @@ import {
 } from '../localAnalysis';
 import { calcRiskRewardStats, deriveSmartPlanLevels, isInverseEtfSymbol } from '../tradePlan';
 import {
+  buildAnalystPerformanceCsv,
   buildNormalizedReturnSeries,
   buildTradeJournalCsv,
   buildWatchlistCsv,
@@ -637,5 +638,25 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(wlCsv).toContain('2330');
     expect(wlCsv).toContain('100000');
     expect(wlCsv).toContain('"核心, 長抱"');
+
+    const perfCsv = buildAnalystPerformanceCsv(
+      [
+        {
+          displayName: '趨勢與動能分析師',
+          signalCount: 20,
+          hitRatePct: 65,
+          bullCount: 12,
+          bullHitRatePct: 75,
+          bearCount: 8,
+          bearHitRatePct: 50,
+          avgBullReturnPct: 3.4,
+          currentWeight: 0.2,
+          suggestedWeight: 0.25,
+        },
+      ],
+      5
+    );
+    expect(perfCsv.startsWith('\uFEFF')).toBe(true);
+    expect(perfCsv).toContain('趨勢與動能分析師,T+5,20,65,12,75,8,50,3.4,20,25');
   });
 });
