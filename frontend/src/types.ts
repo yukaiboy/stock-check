@@ -276,6 +276,12 @@ export interface WatchlistGroup {
   keys: string[]; // 例如 ["TW_2330", "TW_2454"]
 }
 
+export interface SavedScreenerPreset {
+  id: string;
+  name: string;
+  filters: ScreenerFilters;
+}
+
 export interface DailyScoreLogEntry {
   date: string;
   stockKey: string;
@@ -310,4 +316,5 @@ export interface LocalUserData {
   positions: Record<string, PositionRecord>;
   tradeJournal: TradeJournalEntry[];
   watchlistGroups: WatchlistGroup[];
+  savedScreenerPresets: SavedScreenerPreset[];
 }

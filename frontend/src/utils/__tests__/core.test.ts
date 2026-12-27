@@ -23,6 +23,7 @@ import {
   computeMarketBreadth,
   computeSectorRotation,
   evaluatePriceAlert,
+  formatAiConsultSummary,
   formatWatchlistTextReport,
   summarizeMonthlyJournal,
   summarizePortfolio,
@@ -536,8 +537,52 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(csv).toContain('做空');
 
     const groups = [{ id: 'core', name: '核心持股', keys: ['TW_2330', 'TW_2454'] }];
-    const code = encodeSyncCode({ ...DEFAULT_USER_DATA, watchlistGroups: groups });
+    const savedPresets = [
+      {
+        id: 'p1',
+        name: '高息法人',
+        filters: {
+          market: 'TW' as const,
+          search: '',
+          maAlignment: 'bullish' as const,
+          strategy: 'ALL',
+          minRsi: '',
+          maxRsi: '',
+          minVolRatio: '',
+          maxPe: '18',
+          minYield: '4.5',
+          maxConc90: '',
+          onlyBreakout20d: false,
+          onlyMacdCross: false,
+          onlyKdCross: false,
+          onlyInstBuy: true,
+          onlyInstSell: false,
+          onlyVwmaBreakout: false,
+          onlyDistribution: false,
+          onlyMtfResonance: false,
+          sortBy: 'ai_score' as const,
+        },
+      },
+    ];
+    const code = encodeSyncCode({
+      ...DEFAULT_USER_DATA,
+      watchlistGroups: groups,
+      savedScreenerPresets: savedPresets,
+    });
     const restored = decodeSyncCode(code, DEFAULT_USER_DATA);
     expect(restored.watchlistGroups).toEqual(groups);
+    expect(restored.savedScreenerPresets).toHaveLength(1);
+    expect(restored.savedScreenerPresets[0].name).toBe('高息法人');
+
+    const snap = makeSnapshot();
+    const ai = computeLocalSkillAnalysis(snap);
+    const aiText = formatAiConsultSummary({
+      snap,
+      analysis: ai,
+      forecast: { direction: 'up', confidence: 72, weightedScore: 74, reason: '多數專科看多' },
+    });
+    expect(aiText).toContain('Stock-Check 個股會診');
+    expect(aiText).toContain('明日看漲');
+    expect(aiText).toContain('專科分析師明細');
   });
 });

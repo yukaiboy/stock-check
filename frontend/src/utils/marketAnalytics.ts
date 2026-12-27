@@ -1,4 +1,5 @@
 import type {
+  AiAnalysis,
   KlinePoint,
   PositionRecord,
   StockSnapshot,
@@ -624,4 +625,58 @@ export function buildTradeJournalCsv(entries: TradeJournalEntry[]): string {
         .join(',')
     );
   return `\uFEFF${header.join(',')}\r\n${rows.join('\r\n')}`;
+}
+
+/**
+ * 產生排版整齊的繁體中文純文字「個股 AI 會診摘要」，供一鍵複製分享或貼入交易筆記。
+ */
+export function formatAiConsultSummary(params: {
+  snap: StockSnapshot;
+  analysis: AiAnalysis;
+  forecast?: {
+    direction: 'up' | 'flat' | 'down';
+    confidence: number;
+    weightedScore: number;
+    reason: string;
+  } | null;
+}): string {
+  const { snap, analysis, forecast } = params;
+  const pctStr =
+    snap.pct_1d != null ? `${snap.pct_1d >= 0 ? '+' : ''}${snap.pct_1d.toFixed(2)}%` : '-';
+  const signalText =
+    analysis.signal === 'bullish'
+      ? '偏多關注'
+      : analysis.signal === 'bearish'
+        ? '偏空警戒'
+        : '中性觀望';
+
+  const lines: string[] = [
+    `🤖 Stock-Check 個股會診｜${snap.symbol} ${snap.name}（${snap.market}）`,
+    `收盤：${snap.close} (${pctStr})｜綜合評分：${analysis.overall_score} 分（${signalText}）`,
+    `支撐：${analysis.support_price}｜壓力：${analysis.resistance_price}`,
+  ];
+
+  if (forecast) {
+    const dirLabel =
+      forecast.direction === 'up'
+        ? '明日看漲'
+        : forecast.direction === 'down'
+          ? '明日看跌'
+          : '明日震盪';
+    lines.push(
+      `🧭 明日多空共識：${dirLabel}（信心度 ${forecast.confidence}%｜加權 ${forecast.weightedScore} 分）`
+    );
+  }
+
+  lines.push('', `摘要：${analysis.summary}`);
+
+  if (analysis.skill_reports.length > 0) {
+    lines.push('', '專科分析師明細：');
+    for (const r of analysis.skill_reports) {
+      lines.push(`• ${r.display_name}（${r.score} 分）：${r.comment}`);
+    }
+  }
+
+  lines.push('', '※ 僅供技術研究與資訊整理參考，不構成任何投資建議。');
+  return lines.join('\n');
 }

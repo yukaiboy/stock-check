@@ -97,28 +97,7 @@ jobs:
           python backend/pipeline.py --market "$MARKET" $DEMO_FLAG $NOTIFY_FLAG --sync-frontend
 
       - name: Validate Generated Data Integrity
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          required = [
-              "frontend/public/data/meta.json",
-              "frontend/public/data/screener.json",
-              "frontend/public/data/daily_picks.json",
-              "frontend/public/data/skills_manifest.json",
-          ]
-          for p in required:
-              path = Path(p)
-              assert path.exists(), f"缺少必要輸出檔：{p}"
-              json.loads(path.read_text(encoding="utf-8"))
-          meta = json.loads(Path("frontend/public/data/meta.json").read_text(encoding="utf-8"))
-          screener = json.loads(Path("frontend/public/data/screener.json").read_text(encoding="utf-8"))
-          skills = json.loads(Path("frontend/public/data/skills_manifest.json").read_text(encoding="utf-8")).get("skills", [])
-          assert len(skills) >= 7, f"Skills 數量異常：{len(skills)}"
-          if not meta.get("demo_mode"):
-              assert len(screener) >= 100, f"全市場快照數量異常過低：{len(screener)}"
-          print(f"[Gate OK] screener={len(screener)}, skills={len(skills)}, updated={meta.get('updated_at')}")
-          PY
+        run: python backend/validate_data.py --data-dir frontend/public/data
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4

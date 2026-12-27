@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -22,6 +24,7 @@ from indicators import (
 from notifier import format_daily_report
 from screener import STRATEGIES, evaluate_stock_strategies
 from skill_runner import fallback_rule_analysis, load_skills
+from validate_data import validate_data_dir
 
 
 def _make_trend_df(days: int = 320, start_price: float = 100.0, daily_drift: float = 0.0025) -> pd.DataFrame:
@@ -161,6 +164,39 @@ class TestStockCheckBackend(unittest.TestCase):
         self.assertIn("VIX 27.4", msg)
         self.assertIn("[三屏共振]", msg)
         self.assertIn("🔴", msg)
+
+    def test_validate_data_dir_gate_blocks_abnormal_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "meta.json").write_text(
+                json.dumps({"updated_at": "2026-12-26", "demo_mode": False}),
+                encoding="utf-8",
+            )
+            (d / "daily_picks.json").write_text(json.dumps({"TW": [], "US": []}), encoding="utf-8")
+            (d / "skills_manifest.json").write_text(
+                json.dumps({"skills": [{"id": f"s{i}"} for i in range(7)]}),
+                encoding="utf-8",
+            )
+            (d / "indices.json").write_text(
+                json.dumps({"indices": [{"id": f"i{i}"} for i in range(6)]}),
+                encoding="utf-8",
+            )
+            # 台股僅 50 檔（遠低於 1500 門檻）應被攔截
+            (d / "screener.json").write_text(
+                json.dumps([{"market": "TW", "symbol": str(i)} for i in range(50)]),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                validate_data_dir(d)
+
+            # 補滿 1600 檔台股應通過防呆閘門
+            (d / "screener.json").write_text(
+                json.dumps([{"market": "TW", "symbol": str(i)} for i in range(1600)]),
+                encoding="utf-8",
+            )
+            ok = validate_data_dir(d)
+            self.assertEqual(ok["tw_stocks"], 1600)
+            self.assertEqual(ok["indices_count"], 6)
 
 
 if __name__ == "__main__":

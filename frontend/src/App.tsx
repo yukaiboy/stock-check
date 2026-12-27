@@ -130,6 +130,8 @@ export default function App() {
   const [activeGroupId, setActiveGroupId] = useState<string>('ALL');
   const [addingGroup, setAddingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [indicesExpanded, setIndicesExpanded] = useState(true);
@@ -676,6 +678,27 @@ export default function App() {
       watchlistGroups: prev.watchlistGroups.filter((g) => g.id !== groupId),
     }));
     if (activeGroupId === groupId) setActiveGroupId('ALL');
+  };
+
+  const handleSaveScreenerPreset = () => {
+    const name = newPresetName.trim();
+    if (!name) return;
+    setUserData((prev) => ({
+      ...prev,
+      savedScreenerPresets: [
+        ...prev.savedScreenerPresets,
+        { id: `preset_${Date.now()}`, name, filters: { ...filters } },
+      ].slice(-20),
+    }));
+    setNewPresetName('');
+    setSavingPreset(false);
+  };
+
+  const handleDeleteScreenerPreset = (id: string) => {
+    setUserData((prev) => ({
+      ...prev,
+      savedScreenerPresets: prev.savedScreenerPresets.filter((p) => p.id !== id),
+    }));
   };
 
   const toggleCompareStock = (s: StockSnapshot) => {
@@ -1463,6 +1486,71 @@ export default function App() {
                       {preset.label}
                     </button>
                   ))}
+                  {userData.savedScreenerPresets.map((p) => (
+                    <div
+                      key={p.id}
+                      className="th-surface th-text-sub inline-flex items-center rounded-full border text-[0.75rem]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFilters({ ...INITIAL_FILTERS, ...p.filters })}
+                        className="px-2.5 py-1 font-medium hover:text-[var(--accent)]"
+                        title={`套用自訂策略「${p.name}」`}
+                      >
+                        ★ {p.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteScreenerPreset(p.id)}
+                        className="pr-2 opacity-60 hover:text-rose-400 hover:opacity-100"
+                        title={`刪除自訂策略「${p.name}」`}
+                        aria-label={`刪除 ${p.name}`}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  {savingPreset ? (
+                    <div className="inline-flex items-center gap-1">
+                      <input
+                        value={newPresetName}
+                        onChange={(e) => setNewPresetName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSaveScreenerPreset();
+                          if (e.key === 'Escape') setSavingPreset(false);
+                        }}
+                        placeholder="策略名稱..."
+                        autoFocus
+                        className="th-input th-text w-28 rounded-full border px-2.5 py-1 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveScreenerPreset}
+                        className="th-accent-btn rounded-full px-2.5 py-1 text-xs font-semibold"
+                      >
+                        儲存
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSavingPreset(false);
+                          setNewPresetName('');
+                        }}
+                        className="th-subtle th-text-muted rounded-full border px-2 py-1 text-xs"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSavingPreset(true)}
+                      className="th-subtle th-text-muted rounded-full border border-dashed px-2.5 py-1 text-[0.75rem] font-medium hover:opacity-90"
+                      title="將目前條件存成自訂策略按鈕（支援跨裝置同步碼）"
+                    >
+                      + 存為自訂策略
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-4">

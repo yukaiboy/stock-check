@@ -33,6 +33,7 @@ export const DEFAULT_USER_DATA: LocalUserData = {
   positions: {},
   tradeJournal: [],
   watchlistGroups: DEFAULT_WATCHLIST_GROUPS.map((g) => ({ ...g, keys: [...g.keys] })),
+  savedScreenerPresets: [],
 };
 
 export function loadUserData(): LocalUserData {
@@ -92,6 +93,9 @@ export function loadUserData(): LocalUserData {
       watchlistGroups: Array.isArray(parsed.watchlistGroups) && parsed.watchlistGroups.length > 0
         ? parsed.watchlistGroups
         : DEFAULT_WATCHLIST_GROUPS.map((g) => ({ ...g, keys: [...g.keys] })),
+      savedScreenerPresets: Array.isArray(parsed.savedScreenerPresets)
+        ? parsed.savedScreenerPresets.slice(0, 20)
+        : [],
     };
   } catch {
     return { ...DEFAULT_USER_DATA };
@@ -126,6 +130,7 @@ function buildSafeBackupPayload(data: LocalUserData) {
     positions: data.positions,
     tradeJournal: data.tradeJournal.slice(-300),
     watchlistGroups: data.watchlistGroups,
+    savedScreenerPresets: data.savedScreenerPresets.slice(0, 20),
   };
 }
 
@@ -245,5 +250,8 @@ export function parseUserBackup(jsonText: string, current: LocalUserData): Local
       Array.isArray(parsed.watchlistGroups) && parsed.watchlistGroups.length > 0
         ? parsed.watchlistGroups
         : current.watchlistGroups,
+    savedScreenerPresets: Array.isArray(parsed.savedScreenerPresets)
+      ? parsed.savedScreenerPresets.slice(0, 20)
+      : current.savedScreenerPresets,
   };
 }
