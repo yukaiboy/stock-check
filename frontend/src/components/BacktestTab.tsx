@@ -1,5 +1,12 @@
-import { Activity, Briefcase, Calculator, Trash2 } from 'lucide-react';
-import type { AiAnalysis, PositionRecord, StockSnapshot, TradePlan } from '../types';
+import { useState } from 'react';
+import { Activity, Briefcase, Calculator, CheckCircle2, Trash2 } from 'lucide-react';
+import type {
+  AiAnalysis,
+  PositionRecord,
+  StockSnapshot,
+  TradeJournalEntry,
+  TradePlan,
+} from '../types';
 import type { SemanticPalette } from '../utils/colorScheme';
 import type { BacktestResult, BacktestStrategyId } from '../utils/kline';
 import { calcPositionPnl } from '../utils/marketAnalytics';
@@ -32,6 +39,7 @@ interface BacktestTabProps {
   rrStats: RiskRewardStats | null;
   position?: PositionRecord;
   onUpdatePosition: (next: PositionRecord | null) => void;
+  onClosePosition?: (entry: TradeJournalEntry) => void;
 }
 
 /**
@@ -58,6 +66,7 @@ export function BacktestTab({
   rrStats,
   position,
   onUpdatePosition,
+  onClosePosition,
 }: BacktestTabProps) {
   const pos: PositionRecord = position || {
     shares: '',
@@ -65,6 +74,39 @@ export function BacktestTab({
     direction: isShortMode ? 'short' : 'long',
   };
   const posPnl = calcPositionPnl(snap.close, pos);
+  const [showCloseForm, setShowCloseForm] = useState(false);
+  const [closePriceInput, setClosePriceInput] = useState(String(snap.close));
+  const [closeNote, setCloseNote] = useState('');
+  const [closedNotice, setClosedNotice] = useState<string | null>(null);
+
+  const handleConfirmClosePosition = () => {
+    if (!posPnl || !onClosePosition) return;
+    const exitPrice = Number(closePriceInput);
+    if (!Number.isFinite(exitPrice) || exitPrice <= 0) return;
+    const settled = calcPositionPnl(exitPrice, pos);
+    if (!settled) return;
+    const entry: TradeJournalEntry = {
+      id: `${snap.market}_${snap.symbol}_${Date.now()}`,
+      closedAt: new Date().toISOString().slice(0, 10),
+      stockKey: `${snap.market}_${snap.symbol}`,
+      symbol: snap.symbol,
+      name: snap.name,
+      direction: settled.direction,
+      shares: settled.shares,
+      entryPrice: settled.avgCost,
+      exitPrice,
+      pnlAmount: settled.pnlAmount,
+      pnlPct: settled.pnlPct,
+      note: closeNote.trim(),
+    };
+    onClosePosition(entry);
+    onUpdatePosition(null);
+    setShowCloseForm(false);
+    setCloseNote('');
+    setClosedNotice(
+      `已結算入帳：${settled.pnlAmount >= 0 ? '+' : ''}${settled.pnlAmount.toLocaleString()} (${settled.pnlPct >= 0 ? '+' : ''}${settled.pnlPct}%)，可至「績效 → 我的交易覆盤」查看！`
+    );
+  };
   return (
     <div className="space-y-5">
       {/* 單股 3 年簡易策略回測 */}
@@ -413,6 +455,19 @@ export function BacktestTab({
                 融券空單
               </button>
             </div>
+            {posPnl && onClosePosition && (
+              <button
+                type="button"
+                onClick={() => {
+                  setClosePriceInput(String(snap.close));
+                  setShowCloseForm((v) => !v);
+                }}
+                className="th-accent-soft inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[0.75rem] font-semibold transition hover:opacity-85"
+                title="平倉結算並寫入個人交易覆盤日誌"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> 平倉結算
+              </button>
+            )}
             {(pos.shares || pos.avgCost) && (
               <button
                 type="button"
@@ -468,6 +523,53 @@ export function BacktestTab({
             )}
           </div>
         </div>
+
+        {showCloseForm && posPnl && (
+          <div className="th-subtle mt-3 space-y-2.5 rounded-xl border p-3">
+            <div className="th-text text-xs font-semibold">
+              平倉結算入帳（將轉入「績效 → 我的交易覆盤」並清空現行持倉）
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="th-input flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
+                <span className="th-text-muted shrink-0">出場價</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={closePriceInput}
+                  onChange={(e) => setClosePriceInput(e.target.value)}
+                  className="th-text w-full bg-transparent font-mono focus:outline-none"
+                />
+              </label>
+              <input
+                type="text"
+                value={closeNote}
+                onChange={(e) => setCloseNote(e.target.value)}
+                placeholder="覆盤檢討（如：達停利分批出場／破月線嚴守停損）"
+                className="th-input th-text rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none sm:col-span-2"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowCloseForm(false)}
+                className="th-surface th-text-sub rounded-lg border px-3 py-1"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClosePosition}
+                className="th-accent-btn rounded-lg px-3 py-1 font-semibold"
+              >
+                確認結算入帳
+              </button>
+            </div>
+          </div>
+        )}
+
+        {closedNotice && (
+          <p className="mt-2.5 text-xs font-medium text-emerald-400">{closedNotice}</p>
+        )}
       </div>
     </div>
   );

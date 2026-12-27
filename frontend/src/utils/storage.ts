@@ -25,6 +25,7 @@ export const DEFAULT_USER_DATA: LocalUserData = {
   stockNotes: {},
   tradePlans: {},
   positions: {},
+  tradeJournal: [],
 };
 
 export function loadUserData(): LocalUserData {
@@ -78,6 +79,9 @@ export function loadUserData(): LocalUserData {
         parsed.tradePlans && typeof parsed.tradePlans === 'object' ? parsed.tradePlans : {},
       positions:
         parsed.positions && typeof parsed.positions === 'object' ? parsed.positions : {},
+      tradeJournal: Array.isArray(parsed.tradeJournal)
+        ? parsed.tradeJournal.slice(-300)
+        : [],
     };
   } catch {
     return { ...DEFAULT_USER_DATA };
@@ -110,6 +114,7 @@ function buildSafeBackupPayload(data: LocalUserData) {
     stockNotes: data.stockNotes,
     tradePlans: data.tradePlans,
     positions: data.positions,
+    tradeJournal: data.tradeJournal.slice(-300),
   };
 }
 
@@ -128,10 +133,11 @@ export function exportUserBackup(data: LocalUserData): void {
 /** 產生跨裝置剪貼簿同步碼（SC1: 前綴 ＋ UTF-8 安全 Base64，不含 API Key） */
 export function encodeSyncCode(data: LocalUserData): string {
   const payload = buildSafeBackupPayload(data);
-  // 同步碼為求簡短好傳 LINE，省略大量歷史 dailyScoreLogs（保留最近 30 筆即可）
+  // 同步碼為求簡短好傳 LINE，省略大量歷史 dailyScoreLogs（保留最近 30 筆）與交易覆盤保留最近 100 筆
   const compact = {
     ...payload,
     dailyScoreLogs: payload.dailyScoreLogs.slice(-30),
+    tradeJournal: payload.tradeJournal.slice(-100),
   };
   const json = JSON.stringify(compact);
   const bytes = new TextEncoder().encode(json);
@@ -221,5 +227,8 @@ export function parseUserBackup(jsonText: string, current: LocalUserData): Local
       parsed.positions && typeof parsed.positions === 'object'
         ? { ...current.positions, ...parsed.positions }
         : current.positions,
+    tradeJournal: Array.isArray(parsed.tradeJournal)
+      ? parsed.tradeJournal.slice(-300)
+      : current.tradeJournal,
   };
 }

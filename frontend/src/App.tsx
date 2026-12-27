@@ -1,16 +1,20 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
   BarChart3,
+  Check,
+  Copy,
   Filter,
   Flame,
   GripVertical,
   LayoutGrid,
   Loader2,
   PanelLeft,
+  Scale,
   Search,
   Settings,
   Star,
@@ -32,6 +36,7 @@ import type {
   SkillManifestItem,
   StockSnapshot,
   ThemeId,
+  TradeJournalEntry,
   TradePlan,
 } from './types';
 import { loadUserData, saveUserData } from './utils/storage';
@@ -47,9 +52,11 @@ import { InfoTooltip } from './components/InfoTooltip';
 import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { StockCard } from './components/StockCard';
+import { StockCompareModal } from './components/StockCompareModal';
 import {
   calcPositionPnl,
   evaluatePriceAlert,
+  formatWatchlistTextReport,
   summarizePortfolio,
 } from './utils/marketAnalytics';
 
@@ -97,6 +104,9 @@ export default function App() {
   const [tab, setTab] = useState<TabKey>('picks');
   const [macroPanelTab, setMacroPanelTab] = useState<MacroPanelTab>('indices');
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [compareKeys, setCompareKeys] = useState<string[]>([]);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [reportCopied, setReportCopied] = useState(false);
   const [meta, setMeta] = useState<MetaInfo | null>(null);
   const [picks, setPicks] = useState<DailyPicksData>({ TW: [], US: [] });
   const [screener, setScreener] = useState<StockSnapshot[]>([]);
@@ -617,6 +627,43 @@ export default function App() {
     userData.positions,
   ]);
 
+  const toggleCompareStock = (s: StockSnapshot) => {
+    const key = stockKey(s);
+    setCompareKeys((prev) => {
+      if (prev.includes(key)) return prev.filter((k) => k !== key);
+      if (prev.length >= 4) return [...prev.slice(1), key];
+      return [...prev, key];
+    });
+  };
+
+  const comparedStocks = useMemo(() => {
+    if (compareKeys.length === 0) return [];
+    const map = new Map<string, StockSnapshot>();
+    for (const s of screener) map.set(stockKey(s), s);
+    for (const s of weightedTwPicks) map.set(stockKey(s), s);
+    for (const s of watchedStocks) map.set(stockKey(s), s);
+    return compareKeys.map((k) => map.get(k)).filter((x): x is StockSnapshot => Boolean(x));
+  }, [compareKeys, screener, weightedTwPicks, watchedStocks]);
+
+  const handleCopyWatchlistReport = async () => {
+    const text = formatWatchlistTextReport({
+      updatedAt: meta?.updated_at.slice(0, 19) || new Date().toISOString().slice(0, 10),
+      isMarketBearish,
+      marketBias: userData.marketBias,
+      watchedStocks,
+      tradePlans: userData.tradePlans,
+      positions: userData.positions,
+      portfolioSummary,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setReportCopied(true);
+      setTimeout(() => setReportCopied(false), 2000);
+    } catch {
+      // 忽略剪貼簿權限拒絕
+    }
+  };
+
   const openStockModal = (stock: StockSnapshot, contextList: StockSnapshot[]) => {
     setSelectedStockList(contextList);
     setSelectedStock(stock);
@@ -719,6 +766,8 @@ export default function App() {
         priceAlert={priceAlert}
         positionPnl={positionPnl}
         note={note}
+        isCompared={compareKeys.includes(key)}
+        onToggleCompare={() => toggleCompareStock(s)}
         sortable={sortable}
         index={options?.index}
         total={options?.total}
@@ -1579,6 +1628,26 @@ export default function App() {
                       {watchlistSortDir === 'desc' ? '高→低' : '低→高'}
                     </button>
                   )}
+                  {watchedStocks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCopyWatchlistReport}
+                      className="th-surface th-text-sub inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:opacity-85"
+                      title="一鍵複製今日自選盤後戰報（可貼至 LINE 記事本或 Notion）"
+                    >
+                      {reportCopied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <span className="text-emerald-400">已複製</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>複製戰報</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setTab('screener')}
@@ -1590,30 +1659,51 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 我的持股總損益彙總條（有填寫持股紀錄時自動出現） */}
+              {/* 我的持股總損益與產業集中度彙總條（有填寫持股紀錄時自動出現） */}
               {portfolioSummary && (
-                <div className="th-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-sm">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="th-text font-bold">
-                      我的持股總覽（{portfolioSummary.holdingCount} 檔）
-                    </span>
-                    <span className="th-text-sub font-mono">
-                      成本 {portfolioSummary.totalCost.toLocaleString()}
-                    </span>
-                    <span className="th-text-sub font-mono">
-                      市值 {portfolioSummary.totalValue.toLocaleString()}
-                    </span>
+                <div className="th-surface space-y-2 rounded-2xl border px-4 py-3 text-xs shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="th-text font-bold">
+                        我的持股總覽（{portfolioSummary.holdingCount} 檔）
+                      </span>
+                      <span className="th-text-sub font-mono">
+                        成本 {portfolioSummary.totalCost.toLocaleString()}
+                      </span>
+                      <span className="th-text-sub font-mono">
+                        市值 {portfolioSummary.totalValue.toLocaleString()}
+                      </span>
+                    </div>
+                    <div
+                      className={`font-mono text-sm font-bold ${
+                        portfolioSummary.totalPnl >= 0 ? sem.posText : sem.negText
+                      }`}
+                    >
+                      未實現 {portfolioSummary.totalPnl >= 0 ? '+' : ''}
+                      {portfolioSummary.totalPnl.toLocaleString()} (
+                      {portfolioSummary.totalPnlPct >= 0 ? '+' : ''}
+                      {portfolioSummary.totalPnlPct}%)
+                    </div>
                   </div>
-                  <div
-                    className={`font-mono text-sm font-bold ${
-                      portfolioSummary.totalPnl >= 0 ? sem.posText : sem.negText
-                    }`}
-                  >
-                    未實現 {portfolioSummary.totalPnl >= 0 ? '+' : ''}
-                    {portfolioSummary.totalPnl.toLocaleString()} (
-                    {portfolioSummary.totalPnlPct >= 0 ? '+' : ''}
-                    {portfolioSummary.totalPnlPct}%)
-                  </div>
+                  {portfolioSummary.sectorAllocation.length > 0 && (
+                    <div className="th-border flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[0.75rem]">
+                      <div className="th-text-muted flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono">
+                        <span className="font-sans">產業分布：</span>
+                        {portfolioSummary.sectorAllocation.slice(0, 4).map((sec) => (
+                          <span key={sec.sector}>
+                            {sec.sector} {sec.pct}%
+                          </span>
+                        ))}
+                      </div>
+                      {portfolioSummary.concentratedSector && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 text-[0.6875rem] font-medium text-amber-400">
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                          {portfolioSummary.concentratedSector.sector} 占{' '}
+                          {portfolioSummary.concentratedSector.pct}%，留意族群集中風險
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1742,6 +1832,12 @@ export default function App() {
                 onSyncDynamicWeights={(weights) =>
                   setUserData((prev) => ({ ...prev, dynamicWeights: weights }))
                 }
+                onDeleteJournalEntry={(id) =>
+                  setUserData((prev) => ({
+                    ...prev,
+                    tradeJournal: prev.tradeJournal.filter((e) => e.id !== id),
+                  }))
+                }
               />
             </Suspense>
           )}
@@ -1803,6 +1899,69 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* 多股 PK 比較浮動膠囊列（已選 ≥1 檔時顯示） */}
+      {comparedStocks.length > 0 && (
+        <div className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-xl items-center justify-between gap-2 rounded-2xl border border-[var(--accent)]/50 bg-slate-950/95 px-3 py-2 shadow-2xl backdrop-blur-md lg:bottom-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
+            <Scale className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            {comparedStocks.map((cs) => (
+              <span
+                key={stockKey(cs)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[0.75rem] text-slate-200"
+              >
+                {cs.symbol}
+                <button
+                  type="button"
+                  onClick={() => toggleCompareStock(cs)}
+                  className="text-slate-400 hover:text-rose-400"
+                  aria-label={`移除 ${cs.symbol}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCompareKeys([])}
+              className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-slate-200"
+            >
+              清除
+            </button>
+            <button
+              type="button"
+              disabled={comparedStocks.length < 2}
+              onClick={() => setCompareModalOpen(true)}
+              className="th-accent-btn rounded-lg px-3 py-1 text-xs font-bold transition disabled:opacity-40"
+            >
+              開始 PK ({comparedStocks.length}/4)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 多股並排 PK 比較視窗 */}
+      {compareModalOpen && comparedStocks.length >= 2 && (
+        <StockCompareModal
+          stocks={comparedStocks}
+          watchlist={userData.watchlist}
+          colorConvention={userData.colorConvention}
+          getDisplayScore={getDisplayScore}
+          formatPctClass={formatPctClass}
+          onRemoveStock={(k) => {
+            setCompareKeys((prev) => {
+              const next = prev.filter((x) => x !== k);
+              if (next.length < 2) setCompareModalOpen(false);
+              return next;
+            });
+          }}
+          onOpenStock={(s) => openStockModal(s, comparedStocks)}
+          onToggleWatch={toggleWatch}
+          onClose={() => setCompareModalOpen(false)}
+        />
+      )}
 
       {/* 全站極速查股彈窗（快捷鍵 /） */}
       {quickSearchOpen && (
@@ -1874,6 +2033,14 @@ export default function App() {
                 return { ...prev, positions: nextPositions };
               })
             }
+            onClosePosition={(entry: TradeJournalEntry) =>
+              setUserData((prev) => ({
+                ...prev,
+                tradeJournal: [...prev.tradeJournal, entry].slice(-300),
+              }))
+            }
+            isCompared={compareKeys.includes(stockKey(selectedStock))}
+            onToggleCompare={() => toggleCompareStock(selectedStock)}
             onClose={() => setSelectedStock(null)}
           />
         </Suspense>

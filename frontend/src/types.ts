@@ -255,6 +255,21 @@ export interface PositionRecord {
   direction: 'long' | 'short';
 }
 
+export interface TradeJournalEntry {
+  id: string;
+  closedAt: string; // YYYY-MM-DD
+  stockKey: string;
+  symbol: string;
+  name: string;
+  direction: 'long' | 'short';
+  shares: number;
+  entryPrice: number;
+  exitPrice: number;
+  pnlAmount: number;
+  pnlPct: number;
+  note: string;
+}
+
 export interface DailyScoreLogEntry {
   date: string;
   stockKey: string;
@@ -287,4 +302,5 @@ export interface LocalUserData {
   stockNotes: Record<string, string>;
   tradePlans: Record<string, TradePlan>;
   positions: Record<string, PositionRecord>;
+  tradeJournal: TradeJournalEntry[];
 }

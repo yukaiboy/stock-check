@@ -21,7 +21,9 @@ import {
   computeMarketBreadth,
   computeSectorRotation,
   evaluatePriceAlert,
+  formatWatchlistTextReport,
   summarizePortfolio,
+  summarizeTradeJournal,
 } from '../marketAnalytics';
 import { DEFAULT_USER_DATA, decodeSyncCode, encodeSyncCode } from '../storage';
 
@@ -400,5 +402,74 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     const restored = decodeSyncCode(code, DEFAULT_USER_DATA);
     expect(restored.positions.TW_2330.shares).toBe('1000');
     expect(restored.positions.TW_2603.direction).toBe('short');
+  });
+
+  it('持股產業集中度提醒、交易覆盤統計與純文字戰報生成正確運作', () => {
+    const stocks = [
+      makeSnapshot({ market: 'TW', symbol: '2330', name: '台積電', sector: '半導體', close: 1000 }),
+      makeSnapshot({ market: 'TW', symbol: '2454', name: '聯發科', sector: '半導體', close: 1200 }),
+      makeSnapshot({ market: 'TW', symbol: '2603', name: '長榮', sector: '航運', close: 200 }),
+    ];
+    const positions = {
+      TW_2330: { shares: '1000', avgCost: '900', direction: 'long' as const },
+      TW_2454: { shares: '500', avgCost: '1100', direction: 'long' as const },
+      TW_2603: { shares: '1000', avgCost: '210', direction: 'long' as const },
+    };
+    const summary = summarizePortfolio(stocks, positions);
+    expect(summary?.concentratedSector?.sector).toBe('半導體');
+    expect(summary!.concentratedSector!.pct).toBeGreaterThanOrEqual(60);
+
+    const journal = [
+      {
+        id: '1',
+        closedAt: '2026-12-20',
+        stockKey: 'TW_2330',
+        symbol: '2330',
+        name: '台積電',
+        direction: 'long' as const,
+        shares: 1000,
+        entryPrice: 900,
+        exitPrice: 1080,
+        pnlAmount: 180000,
+        pnlPct: 20,
+        note: '達停利出場',
+      },
+      {
+        id: '2',
+        closedAt: '2026-12-22',
+        stockKey: 'TW_2603',
+        symbol: '2603',
+        name: '長榮',
+        direction: 'long' as const,
+        shares: 1000,
+        entryPrice: 200,
+        exitPrice: 180,
+        pnlAmount: -20000,
+        pnlPct: -10,
+        note: '破月線停損',
+      },
+    ];
+    const jSum = summarizeTradeJournal(journal);
+    expect(jSum).not.toBeNull();
+    expect(jSum!.winRatePct).toBe(50);
+    expect(jSum!.totalPnlAmount).toBe(160000);
+    expect(jSum!.profitLossRatio).toBe(2);
+
+    const code = encodeSyncCode({ ...DEFAULT_USER_DATA, tradeJournal: journal });
+    const restored = decodeSyncCode(code, DEFAULT_USER_DATA);
+    expect(restored.tradeJournal).toHaveLength(2);
+
+    const report = formatWatchlistTextReport({
+      updatedAt: '2026-12-26 15:30:00',
+      isMarketBearish: true,
+      marketBias: 'long',
+      watchedStocks: stocks,
+      tradePlans: {},
+      positions,
+      portfolioSummary: summary,
+    });
+    expect(report).toContain('Stock-Check 自選股盤後戰報');
+    expect(report).toContain('偏空警戒');
+    expect(report).toContain('產業集中提醒：半導體');
   });
 });

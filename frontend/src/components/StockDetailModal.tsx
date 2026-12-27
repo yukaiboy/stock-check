@@ -26,6 +26,7 @@ import type {
   SkillManifestItem,
   StockDetailData,
   StockSnapshot,
+  TradeJournalEntry,
   TradePlan,
 } from '../types';
 import { runLiveSkillAnalysis } from '../utils/geminiLive';
@@ -62,6 +63,9 @@ interface StockDetailModalProps {
   onUpdateNote: (stockKey: string, note: string) => void;
   onUpdateTradePlan: (stockKey: string, plan: TradePlan) => void;
   onUpdatePosition: (stockKey: string, pos: PositionRecord | null) => void;
+  onClosePosition?: (entry: TradeJournalEntry) => void;
+  isCompared?: boolean;
+  onToggleCompare?: () => void;
   positionLabel?: string;
   onNavigatePrev?: () => void;
   onNavigateNext?: () => void;
@@ -121,6 +125,9 @@ export function StockDetailModal({
   onUpdateNote,
   onUpdateTradePlan,
   onUpdatePosition,
+  onClosePosition,
+  isCompared = false,
+  onToggleCompare,
   positionLabel,
   onNavigatePrev,
   onNavigateNext,
@@ -399,6 +406,18 @@ export function StockDetailModal({
                 </button>
               </div>
             )}
+            {onToggleCompare && (
+              <button
+                type="button"
+                onClick={onToggleCompare}
+                className={`rounded-lg border px-2 py-2 font-mono text-xs font-bold transition ${
+                  isCompared ? 'th-accent-btn border-transparent' : 'th-subtle th-text-sub hover:opacity-85'
+                }`}
+                title={isCompared ? '移出多股 PK 比較' : '加入多股 PK 比較（最多 4 檔）'}
+              >
+                PK
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleWatch}
@@ -671,6 +690,7 @@ export function StockDetailModal({
               rrStats={rrStats}
               position={userData.positions[sKey]}
               onUpdatePosition={(nextPos) => onUpdatePosition(sKey, nextPos)}
+              onClosePosition={onClosePosition}
             />
           )}
 

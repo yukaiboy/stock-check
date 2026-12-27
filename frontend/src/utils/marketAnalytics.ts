@@ -1,4 +1,4 @@
-import type { PositionRecord, StockSnapshot, TradePlan } from '../types';
+import type { PositionRecord, StockSnapshot, TradeJournalEntry, TradePlan } from '../types';
 import { isInverseEtfSymbol } from './tradePlan';
 
 export interface MarketBreadth {
@@ -27,6 +27,19 @@ export interface PortfolioSummary {
   totalValue: number;
   totalPnl: number;
   totalPnlPct: number;
+  sectorAllocation: Array<{ sector: string; pct: number; value: number }>;
+  concentratedSector: { sector: string; pct: number } | null;
+}
+
+export interface TradeJournalSummary {
+  totalTrades: number;
+  winCount: number;
+  lossCount: number;
+  winRatePct: number;
+  totalPnlAmount: number;
+  avgWinPct: number | null;
+  avgLossPct: number | null;
+  profitLossRatio: number | null;
 }
 
 export interface SectorStat {
@@ -337,7 +350,7 @@ export function calcPositionPnl(
 }
 
 /**
- * 彙總自選清單內所有有效持股之總成本、總市值與未實現總損益。
+ * 彙總自選清單內所有有效持股之總成本、總市值、未實現總損益與產業集中度分布。
  */
 export function summarizePortfolio(
   stocks: StockSnapshot[],
@@ -347,6 +360,7 @@ export function summarizePortfolio(
   let totalCost = 0;
   let totalValue = 0;
   let totalPnl = 0;
+  const sectorValues = new Map<string, number>();
 
   for (const s of stocks) {
     const key = `${s.market}_${s.symbol}`;
@@ -356,14 +370,148 @@ export function summarizePortfolio(
     totalCost += pnl.costBasis;
     totalValue += pnl.marketValue;
     totalPnl += pnl.pnlAmount;
+    const sec = (s.sector || '').trim() || '其他';
+    sectorValues.set(sec, (sectorValues.get(sec) || 0) + pnl.marketValue);
   }
 
   if (holdingCount === 0 || totalCost <= 0) return null;
+
+  const sectorAllocation = Array.from(sectorValues.entries())
+    .map(([sector, value]) => ({
+      sector,
+      value: Math.round(value),
+      pct: totalValue > 0 ? Math.round((value / totalValue) * 100) : 0,
+    }))
+    .sort((a, b) => b.value - a.value);
+
+  const topSec = sectorAllocation[0];
+  const concentratedSector =
+    holdingCount >= 2 && topSec && topSec.pct >= 60
+      ? { sector: topSec.sector, pct: topSec.pct }
+      : null;
+
   return {
     holdingCount,
     totalCost: Math.round(totalCost),
     totalValue: Math.round(totalValue),
     totalPnl: Math.round(totalPnl),
     totalPnlPct: Number(((totalPnl / totalCost) * 100).toFixed(2)),
+    sectorAllocation,
+    concentratedSector,
   };
+}
+
+/**
+ * 統計個人已實現交易覆盤日誌（勝率、累計損益、平均獲利／虧損與賺賠比）。
+ */
+export function summarizeTradeJournal(entries: TradeJournalEntry[]): TradeJournalSummary | null {
+  if (entries.length === 0) return null;
+  let winCount = 0;
+  let lossCount = 0;
+  let totalPnlAmount = 0;
+  let sumWinPct = 0;
+  let sumLossPct = 0;
+
+  for (const e of entries) {
+    totalPnlAmount += e.pnlAmount;
+    if (e.pnlAmount > 0) {
+      winCount += 1;
+      sumWinPct += e.pnlPct;
+    } else if (e.pnlAmount < 0) {
+      lossCount += 1;
+      sumLossPct += Math.abs(e.pnlPct);
+    }
+  }
+
+  const avgWinPct = winCount > 0 ? Number((sumWinPct / winCount).toFixed(2)) : null;
+  const avgLossPct = lossCount > 0 ? Number((sumLossPct / lossCount).toFixed(2)) : null;
+  const profitLossRatio =
+    avgWinPct != null && avgLossPct != null && avgLossPct > 0
+      ? Number((avgWinPct / avgLossPct).toFixed(2))
+      : null;
+
+  return {
+    totalTrades: entries.length,
+    winCount,
+    lossCount,
+    winRatePct: Number(((winCount / entries.length) * 100).toFixed(1)),
+    totalPnlAmount: Math.round(totalPnlAmount),
+    avgWinPct,
+    avgLossPct,
+    profitLossRatio,
+  };
+}
+
+/**
+ * 產生排版整齊的繁體中文純文字「今日自選戰報」，方便一鍵貼至 LINE 記事本或 Notion 留存。
+ */
+export function formatWatchlistTextReport(params: {
+  updatedAt: string;
+  isMarketBearish: boolean;
+  marketBias: 'long' | 'short';
+  watchedStocks: StockSnapshot[];
+  tradePlans: Record<string, TradePlan>;
+  positions: Record<string, PositionRecord>;
+  portfolioSummary: PortfolioSummary | null;
+}): string {
+  const {
+    updatedAt,
+    isMarketBearish,
+    marketBias,
+    watchedStocks,
+    tradePlans,
+    positions,
+    portfolioSummary,
+  } = params;
+
+  const lines: string[] = [
+    `📊 Stock-Check 自選股盤後戰報（${updatedAt}）`,
+    `大盤濾網：${isMarketBearish ? '⚠️ 偏空警戒（注意風控）' : '✅ 環境順風'}｜操作模式：${marketBias === 'short' ? '做空' : '做多'}`,
+  ];
+
+  if (portfolioSummary) {
+    const sign = portfolioSummary.totalPnl >= 0 ? '+' : '';
+    const pctSign = portfolioSummary.totalPnlPct >= 0 ? '+' : '';
+    lines.push(
+      `💼 我的持股（${portfolioSummary.holdingCount} 檔）：市值 ${portfolioSummary.totalValue.toLocaleString()}｜未實現 ${sign}${portfolioSummary.totalPnl.toLocaleString()} (${pctSign}${portfolioSummary.totalPnlPct}%)`
+    );
+    if (portfolioSummary.concentratedSector) {
+      lines.push(
+        `⚠️ 產業集中提醒：${portfolioSummary.concentratedSector.sector} 占總市值 ${portfolioSummary.concentratedSector.pct}%`
+      );
+    }
+  }
+
+  const alerts: string[] = [];
+  const bullish: string[] = [];
+  const bearish: string[] = [];
+
+  for (const s of watchedStocks) {
+    const key = `${s.market}_${s.symbol}`;
+    const score = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
+    const pctStr = s.pct_1d != null ? `${s.pct_1d >= 0 ? '+' : ''}${s.pct_1d.toFixed(2)}%` : '-';
+    const pnl = calcPositionPnl(s.close, positions[key]);
+    const pnlTag = pnl ? ` [持 ${pnl.pnlPct >= 0 ? '+' : ''}${pnl.pnlPct}%]` : '';
+    const line = `• ${s.symbol} ${s.name}｜收 ${s.close} (${pctStr})｜評分 ${score}${pnlTag}`;
+
+    const alert = evaluatePriceAlert(s, tradePlans[key], marketBias);
+    if (alert) {
+      alerts.push(`• ${s.symbol} ${s.name}｜${alert.label}（現價 ${s.close}）`);
+    }
+    if (score >= 65) bullish.push(line);
+    else if (score <= 42) bearish.push(line);
+  }
+
+  if (alerts.length > 0) {
+    lines.push('', `🔔 觸價紀律提醒 (${alerts.length})`, ...alerts);
+  }
+  if (bullish.length > 0) {
+    lines.push('', `🔴 明日偏多關注 (${bullish.length})`, ...bullish.slice(0, 10));
+  }
+  if (bearish.length > 0) {
+    lines.push('', `🟢 偏空警戒清單 (${bearish.length})`, ...bearish.slice(0, 10));
+  }
+
+  lines.push('', '※ 本戰報僅供技術研究與個人紀錄參考，不構成投資建議。');
+  return lines.join('\n');
 }

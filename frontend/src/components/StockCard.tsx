@@ -71,6 +71,8 @@ interface StockCardProps {
   priceAlert?: PriceAlertBadge | null;
   positionPnl?: PositionPnl | null;
   note?: string;
+  isCompared?: boolean;
+  onToggleCompare?: () => void;
   sortable?: boolean;
   index?: number;
   total?: number;
@@ -103,6 +105,8 @@ export function StockCard({
   priceAlert,
   positionPnl,
   note,
+  isCompared = false,
+  onToggleCompare,
   sortable = false,
   index,
   total,
@@ -195,6 +199,23 @@ export function StockCard({
 
           <ScoreRing score={score} signal={signal} colorConvention={colorConvention} />
 
+          {onToggleCompare && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCompare();
+              }}
+              className={`rounded-md border px-1.5 py-0.5 font-mono text-[0.6875rem] font-bold transition ${
+                isCompared
+                  ? 'th-accent-btn border-transparent'
+                  : 'th-subtle th-text-muted hover:opacity-85'
+              }`}
+              title={isCompared ? '移出多股 PK 比較' : '加入多股 PK 比較（最多 4 檔）'}
+            >
+              PK
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
