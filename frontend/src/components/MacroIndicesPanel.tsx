@@ -1,5 +1,8 @@
-import { ChevronDown, ChevronUp, Star, TrendingUp } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Layers, Star, TrendingUp } from 'lucide-react';
 import type { MarketIndexSummary, StockSnapshot } from '../types';
+import { getSemanticColors } from '../utils/colorScheme';
+import { computeSectorRotation } from '../utils/marketAnalytics';
 
 /** 20 日迷你走勢折線（Sparkline，支援淡色面積陰影） */
 export function MiniSparkline({
@@ -58,17 +61,22 @@ export function MiniSparkline({
   );
 }
 
+export type MacroPanelTab = 'indices' | 'us_leaders' | 'sectors';
+
 interface MacroIndicesPanelProps {
   indices: MarketIndexSummary[];
   usLeaders: StockSnapshot[];
-  macroPanelTab: 'indices' | 'us_leaders';
+  allStocks: StockSnapshot[];
+  marketBias: 'long' | 'short';
+  macroPanelTab: MacroPanelTab;
   indicesExpanded: boolean;
   colorConvention: 'tw' | 'us';
   watchlist: string[];
-  onChangePanelTab: (next: 'indices' | 'us_leaders') => void;
+  onChangePanelTab: (next: MacroPanelTab) => void;
   onToggleExpanded: () => void;
   onSelectIndex: (idx: MarketIndexSummary) => void;
   onSelectStock: (s: StockSnapshot) => void;
+  onSelectSector: (sector: string) => void;
   onToggleWatch: (s: StockSnapshot) => void;
   formatPctClass: (pct: number | null | undefined) => string;
 }
@@ -76,6 +84,8 @@ interface MacroIndicesPanelProps {
 export function MacroIndicesPanel({
   indices,
   usLeaders,
+  allStocks,
+  marketBias,
   macroPanelTab,
   indicesExpanded,
   colorConvention,
@@ -84,10 +94,19 @@ export function MacroIndicesPanel({
   onToggleExpanded,
   onSelectIndex,
   onSelectStock,
+  onSelectSector,
   onToggleWatch,
   formatPctClass,
 }: MacroIndicesPanelProps) {
-  if (indices.length === 0 && usLeaders.length === 0) return null;
+  const [sectorPeriod, setSectorPeriod] = useState<'1d' | '20d'>('1d');
+  const sem = getSemanticColors(colorConvention);
+
+  const sectorStats = useMemo(
+    () => computeSectorRotation(allStocks, sectorPeriod, marketBias, 6),
+    [allStocks, sectorPeriod, marketBias]
+  );
+
+  if (indices.length === 0 && usLeaders.length === 0 && sectorStats.length === 0) return null;
 
   return (
     <div className="th-surface rounded-2xl border p-4 shadow-sm">
@@ -113,11 +132,25 @@ export function MacroIndicesPanel({
             >
               美股龍頭 ({usLeaders.length})
             </button>
+            <button
+              type="button"
+              onClick={() => onChangePanelTab('sectors')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold whitespace-nowrap transition sm:gap-1.5 sm:px-3 ${
+                macroPanelTab === 'sectors' ? 'th-accent-btn' : 'th-text-sub'
+              }`}
+            >
+              <Layers className="hidden h-3.5 w-3.5 sm:inline" />
+              族群輪動
+            </button>
           </div>
           <span className="th-text-muted hidden text-[0.75rem] sm:inline">
             {macroPanelTab === 'indices'
               ? '點擊卡片查看近 3 年 K 線'
-              : 'AI / 半導體前 10 大連動指標股，點擊看完整看盤'}
+              : macroPanelTab === 'us_leaders'
+                ? 'AI / 半導體前 10 大連動指標股，點擊看完整看盤'
+                : marketBias === 'short'
+                  ? '空方視角：依弱勢族群優先排序，點擊直達該族群個股篩選'
+                  : '多方視角：依強勢主流族群優先排序，點擊直達該族群個股篩選'}
           </span>
         </div>
 
@@ -227,6 +260,93 @@ export function MacroIndicesPanel({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {indicesExpanded && macroPanelTab === 'sectors' && (
+        <div className="mt-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="th-text-sub">
+              {marketBias === 'short' ? '台股弱勢領跌族群 Top 6' : '台股強勢領漲族群 Top 6'}
+            </span>
+            <div className="th-subtle inline-flex rounded-lg border p-0.5 text-[0.75rem]">
+              <button
+                type="button"
+                onClick={() => setSectorPeriod('1d')}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  sectorPeriod === '1d' ? 'th-accent-btn' : 'th-text-sub'
+                }`}
+              >
+                今日漲跌
+              </button>
+              <button
+                type="button"
+                onClick={() => setSectorPeriod('20d')}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  sectorPeriod === '20d' ? 'th-accent-btn' : 'th-text-sub'
+                }`}
+              >
+                近 20 日
+              </button>
+            </div>
+          </div>
+
+          {sectorStats.length === 0 ? (
+            <div className="th-subtle th-text-muted rounded-xl border p-4 text-center text-xs">
+              尚無足夠台股產業族群資料。
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
+              {sectorStats.map((sec) => {
+                const mainPct = sectorPeriod === '20d' ? sec.avgPct20d : sec.avgPct1d;
+                return (
+                  <button
+                    key={sec.sector}
+                    type="button"
+                    onClick={() => onSelectSector(sec.sector)}
+                    className="th-subtle th-surface-hover flex min-w-0 flex-col justify-between gap-1.5 rounded-xl border px-3 py-2.5 text-left transition"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="th-text truncate text-xs font-bold">{sec.sector}</span>
+                      <span className="th-text-muted shrink-0 font-mono text-[0.6875rem]">
+                        {sec.count}檔
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-1.5">
+                      <span
+                        className={`font-mono text-sm font-bold whitespace-nowrap ${formatPctClass(mainPct)}`}
+                      >
+                        {mainPct >= 0 ? `+${mainPct.toFixed(2)}%` : `${mainPct.toFixed(2)}%`}
+                      </span>
+                      <span className="th-text-muted font-mono text-[0.6875rem] whitespace-nowrap">
+                        漲家 {sec.upRatioPct}%
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 text-[0.6875rem]">
+                      <span
+                        className={`truncate font-mono ${
+                          sec.instTotal > 0
+                            ? sem.posText
+                            : sec.instTotal < 0
+                              ? sem.negText
+                              : 'th-text-muted'
+                        }`}
+                      >
+                        法人 {sec.instTotal > 0 ? `+${sec.instTotal}` : sec.instTotal}張
+                      </span>
+                      {sec.topStock && (
+                        <span className="th-text-sub truncate">
+                          {sec.topStock.name}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -89,9 +89,9 @@ export function saveUserData(data: LocalUserData): void {
   }
 }
 
-/** 匯出設定、自選股、交易筆記與盈虧比計畫（不含敏感 API Key） */
-export function exportUserBackup(data: LocalUserData): void {
-  const safePayload = {
+/** 產生安全備份物件（嚴格剔除所有敏感 API Key，避免匯出或同步時外洩） */
+function buildSafeBackupPayload(data: LocalUserData) {
+  return {
     version: 3,
     exported_at: new Date().toISOString(),
     watchlist: data.watchlist,
@@ -107,6 +107,11 @@ export function exportUserBackup(data: LocalUserData): void {
     stockNotes: data.stockNotes,
     tradePlans: data.tradePlans,
   };
+}
+
+/** 匯出設定、自選股、交易筆記與盈虧比計畫（不含敏感 API Key） */
+export function exportUserBackup(data: LocalUserData): void {
+  const safePayload = buildSafeBackupPayload(data);
   const blob = new Blob([JSON.stringify(safePayload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -114,6 +119,42 @@ export function exportUserBackup(data: LocalUserData): void {
   a.download = `stock-check-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** 產生跨裝置剪貼簿同步碼（SC1: 前綴 ＋ UTF-8 安全 Base64，不含 API Key） */
+export function encodeSyncCode(data: LocalUserData): string {
+  const payload = buildSafeBackupPayload(data);
+  // 同步碼為求簡短好傳 LINE，省略大量歷史 dailyScoreLogs（保留最近 30 筆即可）
+  const compact = {
+    ...payload,
+    dailyScoreLogs: payload.dailyScoreLogs.slice(-30),
+  };
+  const json = JSON.stringify(compact);
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `SC1:${btoa(binary)}`;
+}
+
+/** 解碼剪貼簿同步碼（亦相容直接貼上 JSON）並安全合併至現有設定 */
+export function decodeSyncCode(rawInput: string, current: LocalUserData): LocalUserData {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    throw new Error('同步碼為空');
+  }
+  let jsonText = trimmed;
+  if (trimmed.startsWith('SC1:')) {
+    const b64 = trimmed.slice(4).replace(/\s+/g, '');
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    jsonText = new TextDecoder().decode(bytes);
+  }
+  return parseUserBackup(jsonText, current);
 }
 
 /** 匯入備份檔並合併到現有設定 */

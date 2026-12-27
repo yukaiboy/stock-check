@@ -43,7 +43,10 @@ import {
   getEffectiveWeights,
 } from './utils/analystEval';
 import { InfoTooltip } from './components/InfoTooltip';
-import { MacroIndicesPanel, MiniSparkline } from './components/MacroIndicesPanel';
+import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
+import { QuickSearchModal } from './components/QuickSearchModal';
+import { StockCard } from './components/StockCard';
+import { evaluatePriceAlert } from './utils/marketAnalytics';
 
 // 懶載入大型分頁與互動視窗，讓手機首屏下載體積大幅瘦身
 const StockDetailModal = lazy(() =>
@@ -85,56 +88,10 @@ const INITIAL_FILTERS: ScreenerFilters = {
   sortBy: 'ai_score',
 };
 
-/** 精緻圓形評分進度環（依台股/美股設定自動統一紅綠語義） */
-function ScoreRing({
-  score,
-  signal,
-  colorConvention,
-}: {
-  score: number;
-  signal: string;
-  colorConvention: 'tw' | 'us';
-}) {
-  const clamped = Math.max(0, Math.min(100, score));
-  const r = 17;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - clamped / 100);
-  const sem = getSemanticColors(colorConvention);
-  const stroke =
-    signal === 'bullish' ? sem.posHex : signal === 'bearish' ? sem.negHex : sem.warnHex;
-
-  return (
-    <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
-      <svg className="h-11 w-11 -rotate-90" viewBox="0 0 42 42">
-        <circle
-          cx="21"
-          cy="21"
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.2"
-          className="opacity-15"
-        />
-        <circle
-          cx="21"
-          cy="21"
-          r={r}
-          fill="none"
-          stroke={stroke}
-          strokeWidth="3.2"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <span className="th-text absolute font-mono text-xs font-bold">{clamped}</span>
-    </div>
-  );
-}
-
 export default function App() {
   const [tab, setTab] = useState<TabKey>('picks');
-  const [macroPanelTab, setMacroPanelTab] = useState<'indices' | 'us_leaders'>('indices');
+  const [macroPanelTab, setMacroPanelTab] = useState<MacroPanelTab>('indices');
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [meta, setMeta] = useState<MetaInfo | null>(null);
   const [picks, setPicks] = useState<DailyPicksData>({ TW: [], US: [] });
   const [screener, setScreener] = useState<StockSnapshot[]>([]);
@@ -353,7 +310,12 @@ export default function App() {
 
     const list = screener.filter((s) => {
       if (s.market !== 'TW') return false;
-      if (q && !s.symbol.toUpperCase().includes(q) && !s.name.toUpperCase().includes(q)) {
+      if (
+        q &&
+        !s.symbol.toUpperCase().includes(q) &&
+        !s.name.toUpperCase().includes(q) &&
+        !(s.sector || '').toUpperCase().includes(q)
+      ) {
         return false;
       }
       if (filters.maAlignment !== 'ALL' && s.ma_alignment !== filters.maAlignment) return false;
@@ -669,7 +631,21 @@ export default function App() {
     applyReorderedWatchlist(keys);
   };
 
-  /** 精緻卡片視圖（強制單行標籤 ＋ 底部嚴格置底，每張卡片高度 100% 一致） */
+  // 全域鍵盤快捷鍵：按 / 開啟極速查股（輸入框聚焦或詳情視窗開啟時不攔截）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (selectedStock || selectedIndex) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      setQuickSearchOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedStock, selectedIndex]);
+
+  /** 精緻卡片視圖（委派獨立 StockCard 元件，自選股頁自動附帶觸價紀律警示） */
   const renderStockCard = (
     s: StockSnapshot,
     options?: {
@@ -683,15 +659,35 @@ export default function App() {
     const watched = userData.watchlist.includes(key);
     const score = getDisplayScore(s);
     const signal = getDisplaySignal(s);
-    const pct = s.pct_1d ?? 0;
     const sortable = Boolean(options?.sortable);
-    const isDragging = sortable && draggedKey === key;
-    const isDragOver = sortable && dragOverKey === key && draggedKey !== key;
+    const shortDef = getShortDefensePrice(s);
+    const priceAlert = watched
+      ? evaluatePriceAlert(s, userData.tradePlans[key], userData.marketBias, shortDef)
+      : null;
 
     return (
-      <div
+      <StockCard
         key={key}
-        draggable={sortable}
+        stock={s}
+        stockKeyId={key}
+        watched={watched}
+        score={score}
+        signal={signal}
+        colorConvention={userData.colorConvention}
+        sem={sem}
+        isShortMode={isShortMode}
+        isInverseEtf={isInverseEtf(s)}
+        shortDefensePrice={shortDef}
+        priceAlert={priceAlert}
+        sortable={sortable}
+        index={options?.index}
+        total={options?.total}
+        isDragging={sortable && draggedKey === key}
+        isDragOver={sortable && dragOverKey === key && draggedKey !== key}
+        formatPctClass={formatPctClass}
+        onOpen={() => openStockModal(s, options?.contextList || [s])}
+        onToggleWatch={() => toggleWatch(s)}
+        onMove={sortable ? (dir) => moveWatchlistItem(key, dir) : undefined}
         onDragStart={(e) => {
           if (!sortable) return;
           setDraggedKey(key);
@@ -719,218 +715,7 @@ export default function App() {
           setDraggedKey(null);
           setDragOverKey(null);
         }}
-        onClick={() => openStockModal(s, options?.contextList || [s])}
-        className={`th-surface th-surface-hover group flex h-full min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-150 sm:p-4 ${
-          isDragging ? 'scale-[0.98] opacity-50' : ''
-        } ${isDragOver ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent' : ''}`}
-      >
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <div className="flex items-center gap-1.5">
-              {sortable && (
-                <span
-                  className="th-text-muted -ml-1 cursor-grab p-0.5 active:cursor-grabbing"
-                  title="拖拉排序"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <GripVertical className="h-3.5 w-3.5" />
-                </span>
-              )}
-              <span className="th-accent-soft shrink-0 rounded border px-1.5 py-0.5 text-[0.6875rem] font-bold">
-                {s.market}
-              </span>
-              <span className="th-text shrink-0 font-mono text-sm font-bold tracking-tight">
-                {s.symbol}
-              </span>
-              <span className="th-text-sub truncate text-sm font-medium">{s.name}</span>
-            </div>
-
-            {/* 第一行：策略標籤 */}
-            <div className="mt-2.5 flex h-6 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-              {(s.ai_analysis?.tags || s.matched_strategies).slice(0, 2).map((tag) => (
-                <span
-                  key={tag}
-                  className="th-subtle th-text-sub shrink-0 rounded-md border px-1.5 py-0.5 text-[0.6875rem] font-medium"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5 text-right sm:gap-2">
-            <div className="whitespace-nowrap">
-              <div className={`font-mono text-sm font-bold sm:text-base ${formatPctClass(s.pct_1d)}`}>
-                {s.close}
-              </div>
-              <div className={`font-mono text-[0.75rem] font-medium ${formatPctClass(s.pct_1d)}`}>
-                {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
-              </div>
-            </div>
-
-            <ScoreRing
-              score={score}
-              signal={signal}
-              colorConvention={userData.colorConvention}
-            />
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleWatch(s);
-              }}
-              className="th-text-muted p-1 transition hover:text-amber-500"
-              aria-label="切換自選股"
-            >
-              <Star
-                className="h-4 w-4"
-                fill={watched ? '#f59e0b' : 'none'}
-                color={watched ? '#f59e0b' : 'currentColor'}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* 第二行：左側放籌碼法人 / 殖利率，右側放近 20 日迷你走勢線（填滿右下角留白） */}
-        <div className="mt-2 flex h-7 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-            {s.market === 'TW' && s.inst_total != null && s.inst_total !== 0 && (
-              <span
-                className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium ${
-                  s.inst_total > 0 ? sem.posPill : sem.negPill
-                }`}
-              >
-                法人 {s.inst_total > 0 ? `+${s.inst_total}` : s.inst_total}張
-              </span>
-            )}
-            {s.dividend_yield != null && s.dividend_yield >= 4 && (
-              <span className="shrink-0 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-amber-500">
-                息 {s.dividend_yield.toFixed(1)}%
-              </span>
-            )}
-          </div>
-
-          {s.sparkline && s.sparkline.length >= 2 && (
-            <MiniSparkline
-              values={s.sparkline}
-              isUp={(s.pct_20d ?? 0) >= 0}
-              colorConvention={userData.colorConvention}
-              width={86}
-              height={24}
-              filled
-            />
-          )}
-        </div>
-
-        <div className="mt-auto pt-3">
-          <div className="th-border th-text-muted flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 border-t pt-2.5 font-mono text-[0.75rem]">
-            {s.foreign_streak >= 3 && (
-              <span
-                className={`whitespace-nowrap ${s.foreign_streak > 0 ? sem.posText : sem.negText}`}
-                title={`外資${s.foreign_streak > 0 ? '連買' : '連賣'} ${Math.abs(s.foreign_streak)} 天`}
-              >
-                外資{s.foreign_streak > 0 ? '連買' : '連賣'} {Math.abs(s.foreign_streak)}天
-              </span>
-            )}
-            {s.turnover_rate != null && (
-              <span className="whitespace-nowrap" title="當日換手率">
-                換手 {s.turnover_rate.toFixed(2)}%
-              </span>
-            )}
-            {s.chip_stage && s.chip_stage !== 'neutral' && (
-              <span
-                className={`whitespace-nowrap ${
-                  s.chip_stage === 'accumulation'
-                    ? 'text-sky-400'
-                    : s.chip_stage === 'breakout'
-                      ? sem.posText
-                      : sem.negText
-                }`}
-                title={
-                  s.chip_stage === 'accumulation'
-                    ? '低位吸籌蓄勢：換手衰減模型顯示主力仍在收集籌碼'
-                    : s.chip_stage === 'breakout'
-                      ? '真控盤突破觀察：籌碼高度鎖定且價格突破'
-                      : '高位派發警戒：高檔換手放大，主力出貨機率高'
-                }
-              >
-                {s.chip_stage === 'accumulation'
-                  ? '吸籌'
-                  : s.chip_stage === 'breakout'
-                    ? '突破'
-                    : '派發'}
-              </span>
-            )}
-            <span className="whitespace-nowrap" title="RSI(14) 相對強弱指標">
-              RSI {s.rsi14?.toFixed(1) ?? '-'}
-            </span>
-            <span className="whitespace-nowrap" title="量比：當日成交量 / 60 日均量">
-              量比 {s.vol_ratio ? `${s.vol_ratio.toFixed(2)}x` : '-'}
-            </span>
-            <span className="whitespace-nowrap" title="近 20 個交易日漲跌">
-              20日 {s.pct_20d != null ? `${s.pct_20d > 0 ? '+' : ''}${s.pct_20d.toFixed(1)}%` : '-'}
-            </span>
-            {sortable ? (
-              <div
-                className="flex items-center gap-1"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  disabled={options?.index === 0}
-                  onClick={() => moveWatchlistItem(key, -1)}
-                  className="th-subtle th-text-sub rounded p-1 transition hover:opacity-85 disabled:opacity-30"
-                  title="向前移動"
-                  aria-label="向前移動"
-                >
-                  <ArrowUp className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    options?.index !== undefined &&
-                    options?.total !== undefined &&
-                    options.index >= options.total - 1
-                  }
-                  onClick={() => moveWatchlistItem(key, 1)}
-                  className="th-subtle th-text-sub rounded p-1 transition hover:opacity-85 disabled:opacity-30"
-                  title="向後移動"
-                  aria-label="向後移動"
-                >
-                  <ArrowDown className="h-3 w-3" />
-                </button>
-              </div>
-            ) : s.ai_analysis ? (
-              isShortMode ? (
-                isInverseEtf(s) ? (
-                  <span
-                    className="font-semibold whitespace-nowrap text-[var(--accent)]"
-                    title="反向避險 ETF 以買進上漲為主，參考下方支撐作防守"
-                  >
-                    避險防守 {s.ai_analysis.support_price}
-                  </span>
-                ) : (
-                  <span
-                    className={`font-semibold whitespace-nowrap ${sem.negText}`}
-                    title="空方防守停損位（優先取上方近端壓力：MA20 → 近20日高點 → 壓力價）"
-                  >
-                    空防 {getShortDefensePrice(s)}
-                  </span>
-                )
-              ) : (
-                <span className="font-semibold whitespace-nowrap text-[var(--accent)]">
-                  防守 {s.ai_analysis.support_price}
-                </span>
-              )
-            ) : (
-              <span className="whitespace-nowrap">
-                MA {s.ma_alignment === 'bullish' ? '多頭' : s.ma_alignment === 'bearish' ? '空頭' : '整理'}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+      />
     );
   };
 
@@ -1352,39 +1137,54 @@ export default function App() {
               </div>
             </div>
 
-            {/* 右側操作：僅保留多方 / 空方全域模式切換 */}
-            <div
-              className="th-surface inline-flex shrink-0 items-center rounded-xl border p-0.5 text-[0.75rem]"
-              title="切換全域多方／空方操作模式"
-            >
+            {/* 右側操作：極速查股按鈕 ＋ 多方 / 空方全域模式切換 */}
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => handleSwitchBias('long')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold whitespace-nowrap transition ${
-                  !isShortMode
-                    ? userData.colorConvention === 'tw'
-                      ? 'bg-rose-500/20 text-rose-400'
-                      : 'bg-emerald-500/20 text-emerald-400'
-                    : 'th-text-muted hover:opacity-85'
-                }`}
+                onClick={() => setQuickSearchOpen(true)}
+                title="全站極速查股（快捷鍵 /）"
+                aria-label="全站極速查股"
+                className="th-surface th-text-sub flex h-8 w-8 items-center justify-center rounded-xl border transition hover:opacity-85 sm:h-auto sm:w-auto sm:gap-1.5 sm:px-2.5 sm:py-1.5"
               >
-                <TrendingUp className="hidden h-3.5 w-3.5 sm:inline" />
-                <span>做多</span>
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden text-[0.75rem] font-medium sm:inline">查股</span>
+                <kbd className="th-subtle th-text-muted hidden rounded border px-1 font-mono text-[0.625rem] md:inline">
+                  /
+                </kbd>
               </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchBias('short')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold whitespace-nowrap transition ${
-                  isShortMode
-                    ? userData.colorConvention === 'tw'
-                      ? 'bg-emerald-500/20 text-emerald-400'
-                      : 'bg-rose-500/20 text-rose-400'
-                    : 'th-text-muted hover:opacity-85'
-                }`}
+              <div
+                className="th-surface inline-flex shrink-0 items-center rounded-xl border p-0.5 text-[0.75rem]"
+                title="切換全域多方／空方操作模式"
               >
-                <TrendingDown className="hidden h-3.5 w-3.5 sm:inline" />
-                <span>做空</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchBias('long')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold whitespace-nowrap transition ${
+                    !isShortMode
+                      ? userData.colorConvention === 'tw'
+                        ? 'bg-rose-500/20 text-rose-400'
+                        : 'bg-emerald-500/20 text-emerald-400'
+                      : 'th-text-muted hover:opacity-85'
+                  }`}
+                >
+                  <TrendingUp className="hidden h-3.5 w-3.5 sm:inline" />
+                  <span>做多</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchBias('short')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold whitespace-nowrap transition ${
+                    isShortMode
+                      ? userData.colorConvention === 'tw'
+                        ? 'bg-emerald-500/20 text-emerald-400'
+                        : 'bg-rose-500/20 text-rose-400'
+                      : 'th-text-muted hover:opacity-85'
+                  }`}
+                >
+                  <TrendingDown className="hidden h-3.5 w-3.5 sm:inline" />
+                  <span>做空</span>
+                </button>
+              </div>
             </div>
           </div>
         </header>
@@ -1400,10 +1200,12 @@ export default function App() {
         {/* === 頁籤 1：每日精選 === */}
         {tab === 'picks' && (
           <section className="space-y-5">
-            {/* 關鍵指數 ＋ 美股前 10 大風向龍頭看板 */}
+            {/* 關鍵指數 ＋ 美股前 10 大風向龍頭 ＋ 台股族群輪動看板 */}
             <MacroIndicesPanel
               indices={indices}
               usLeaders={usLeaders}
+              allStocks={screener}
+              marketBias={userData.marketBias}
               macroPanelTab={macroPanelTab}
               indicesExpanded={indicesExpanded}
               colorConvention={userData.colorConvention}
@@ -1415,6 +1217,10 @@ export default function App() {
               onToggleExpanded={() => setIndicesExpanded((v) => !v)}
               onSelectIndex={setSelectedIndex}
               onSelectStock={(us) => openStockModal(us, usLeaders)}
+              onSelectSector={(sector) => {
+                setFilters({ ...INITIAL_FILTERS, market: 'TW', search: sector });
+                setTab('screener');
+              }}
               onToggleWatch={toggleWatch}
               formatPctClass={formatPctClass}
             />
@@ -1916,6 +1722,19 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* 全站極速查股彈窗（快捷鍵 /） */}
+      {quickSearchOpen && (
+        <QuickSearchModal
+          stocks={screener}
+          watchlist={userData.watchlist}
+          getDisplayScore={getDisplayScore}
+          formatPctClass={formatPctClass}
+          onSelectStock={(s, list) => openStockModal(s, list)}
+          onToggleWatch={toggleWatch}
+          onClose={() => setQuickSearchOpen(false)}
+        />
+      )}
 
       {/* 指數 3 年走勢詳情 Modal（懶載入） */}
       {selectedIndex && (

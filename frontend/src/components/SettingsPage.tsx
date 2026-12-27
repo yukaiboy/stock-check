@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import {
   Bot,
   Check,
+  ClipboardPaste,
+  Copy,
   Download,
   KeyRound,
   Palette,
@@ -17,7 +19,12 @@ import type {
   WeightMode,
 } from '../types';
 import { THEME_LIST } from '../utils/themes';
-import { exportUserBackup, parseUserBackup } from '../utils/storage';
+import {
+  decodeSyncCode,
+  encodeSyncCode,
+  exportUserBackup,
+  parseUserBackup,
+} from '../utils/storage';
 
 interface SettingsPageProps {
   userData: LocalUserData;
@@ -46,8 +53,32 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [showSyncPaste, setShowSyncPaste] = useState(false);
+  const [syncInput, setSyncInput] = useState('');
   const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCopySyncCode = async () => {
+    try {
+      const code = encodeSyncCode(userData);
+      await navigator.clipboard.writeText(code);
+      setBackupMessage('已複製跨裝置同步碼（不含 API Key），貼到 LINE 即可在另一台裝置還原！');
+    } catch {
+      setBackupMessage('無法自動寫入剪貼簿，請改用「匯出 JSON」備份。');
+    }
+  };
+
+  const handleApplySyncCode = () => {
+    try {
+      const next = decodeSyncCode(syncInput, userData);
+      onUpdateUserData(() => next);
+      setSyncInput('');
+      setShowSyncPaste(false);
+      setBackupMessage(`已透過同步碼還原 ${next.watchlist.length} 檔自選股與設定！`);
+    } catch {
+      setBackupMessage('同步碼無效：請確認已完整複製 SC1: 開頭字串或 JSON 內容。');
+    }
+  };
 
   const handleImportFile = (file: File | undefined) => {
     if (!file) return;
@@ -451,18 +482,33 @@ export function SettingsPage({
 
         <div className="th-surface rounded-2xl border p-4 shadow-sm">
           <h3 className="th-text text-sm font-bold">自選股、筆記與試算備份</h3>
-          <div className="mt-3 flex gap-2 text-xs">
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+            <button
+              type="button"
+              onClick={handleCopySyncCode}
+              className="th-accent-soft inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 font-semibold transition hover:opacity-85"
+              title="複製不含 API Key 的同步碼，可透過 LINE 貼到手機或電腦還原"
+            >
+              <Copy className="h-3.5 w-3.5" /> 複製同步碼
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSyncPaste((v) => !v)}
+              className="th-subtle th-text inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" /> 貼上同步碼
+            </button>
             <button
               type="button"
               onClick={() => exportUserBackup(userData)}
-              className="th-subtle th-text inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
+              className="th-subtle th-text inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
             >
               <Download className="h-3.5 w-3.5" /> 匯出 JSON
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="th-subtle th-text inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
+              className="th-subtle th-text inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 font-medium transition hover:opacity-85"
             >
               <Upload className="h-3.5 w-3.5" /> 匯入 JSON
             </button>
@@ -474,6 +520,37 @@ export function SettingsPage({
               onChange={(e) => handleImportFile(e.target.files?.[0])}
             />
           </div>
+          {showSyncPaste && (
+            <div className="mt-2.5 space-y-2">
+              <textarea
+                rows={2}
+                value={syncInput}
+                onChange={(e) => setSyncInput(e.target.value)}
+                placeholder="請貼上 SC1:... 同步碼（不會覆蓋您的本機 API Key）"
+                className="th-input th-text w-full rounded-xl border px-3 py-2 font-mono text-xs focus:outline-none"
+              />
+              <div className="flex justify-end gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSyncPaste(false);
+                    setSyncInput('');
+                  }}
+                  className="th-subtle th-text-sub rounded-lg border px-3 py-1"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplySyncCode}
+                  disabled={!syncInput.trim()}
+                  className="th-accent-btn rounded-lg px-3 py-1 font-semibold disabled:opacity-40"
+                >
+                  套用還原
+                </button>
+              </div>
+            </div>
+          )}
           {backupMessage && <p className="mt-2 text-xs text-emerald-500">{backupMessage}</p>}
         </div>
       </div>

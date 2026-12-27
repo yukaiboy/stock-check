@@ -16,6 +16,8 @@ import {
   computeWeightedNextDayForecast,
 } from '../localAnalysis';
 import { calcRiskRewardStats, deriveSmartPlanLevels, isInverseEtfSymbol } from '../tradePlan';
+import { computeSectorRotation, evaluatePriceAlert } from '../marketAnalytics';
+import { DEFAULT_USER_DATA, decodeSyncCode, encodeSyncCode } from '../storage';
 
 function makeBars(count: number, startPrice: number, drift: number): KlinePoint[] {
   const out: KlinePoint[] = [];
@@ -264,5 +266,84 @@ describe('做多／做空盈虧比計算與 3 年策略回測 (tradePlan & kline
     const bt = runBacktest(bars, 'ma_cross', 8, 0);
     expect(bt.buyHoldReturnPct).toBeGreaterThan(0);
     expect(bt.maxDrawdownPct).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytics & storage)', () => {
+  it('族群輪動能依做多／做空方向正確聚合並排序台股產業', () => {
+    const pool: StockSnapshot[] = [
+      makeSnapshot({ symbol: '2330', name: '台積電', sector: '半導體', pct_1d: 3.0, pct_20d: 12, inst_total: 1000 }),
+      makeSnapshot({ symbol: '2454', name: '聯發科', sector: '半導體', pct_1d: 2.0, pct_20d: 8, inst_total: 500 }),
+      makeSnapshot({ symbol: '3034', name: '聯詠', sector: '半導體', pct_1d: 1.0, pct_20d: 4, inst_total: 200 }),
+      makeSnapshot({ symbol: '2603', name: '長榮', sector: '航運', pct_1d: -2.0, pct_20d: -6, inst_total: -800 }),
+      makeSnapshot({ symbol: '2609', name: '陽明', sector: '航運', pct_1d: -3.0, pct_20d: -9, inst_total: -400 }),
+      makeSnapshot({ symbol: '2615', name: '萬海', sector: '航運', pct_1d: -1.0, pct_20d: -3, inst_total: -200 }),
+    ];
+    const longRank = computeSectorRotation(pool, '1d', 'long', 6);
+    expect(longRank[0].sector).toBe('半導體');
+    expect(longRank[0].avgPct1d).toBe(2);
+    expect(longRank[0].upRatioPct).toBe(100);
+    expect(longRank[0].instTotal).toBe(1700);
+
+    const shortRank = computeSectorRotation(pool, '1d', 'short', 6);
+    expect(shortRank[0].sector).toBe('航運');
+    expect(shortRank[0].avgPct1d).toBe(-2);
+    expect(shortRank[0].upRatioPct).toBe(0);
+  });
+
+  it('觸價紀律警示能正確判定做多／做空交易計畫與無計畫防守回退', () => {
+    const longPlan = {
+      entryPrice: '100',
+      stopLossPrice: '93',
+      targetPrice: '115',
+      budget: '100000',
+      showOnChart: false,
+    };
+    expect(evaluatePriceAlert(makeSnapshot({ close: 92 }), longPlan, 'long')?.kind).toBe('hit_stop');
+    expect(evaluatePriceAlert(makeSnapshot({ close: 116 }), longPlan, 'long')?.kind).toBe('hit_target');
+    expect(evaluatePriceAlert(makeSnapshot({ close: 94.5 }), longPlan, 'long')?.kind).toBe('near_stop');
+
+    const shortPlan = {
+      entryPrice: '100',
+      stopLossPrice: '107',
+      targetPrice: '88',
+      budget: '100000',
+      showOnChart: false,
+    };
+    expect(evaluatePriceAlert(makeSnapshot({ close: 108 }), shortPlan, 'short')?.kind).toBe('hit_stop');
+    expect(evaluatePriceAlert(makeSnapshot({ close: 87 }), shortPlan, 'short')?.kind).toBe('hit_target');
+
+    // 無計畫時自動回退比對系統防守價
+    const fallbackAlert = evaluatePriceAlert(
+      makeSnapshot({ close: 94, ma20: 96 }),
+      undefined,
+      'long'
+    );
+    expect(fallbackAlert?.kind).toBe('breach_defense');
+    expect(fallbackAlert?.fromPlan).toBe(false);
+  });
+
+  it('跨裝置同步碼能完整還原自選股與偏好，且絕不包含或覆蓋敏感 API Key', () => {
+    const source = {
+      ...DEFAULT_USER_DATA,
+      watchlist: ['TW_2330', 'TW_2317', 'TW_2454'],
+      marketBias: 'short' as const,
+      geminiApiKey: 'SUPER_SECRET_KEY_123',
+      openaiApiKey: 'SK_SECRET_456',
+      stockNotes: { TW_2330: '長線核心持股' },
+    };
+    const code = encodeSyncCode(source);
+    expect(code.startsWith('SC1:')).toBe(true);
+    expect(code).not.toContain('SUPER_SECRET_KEY_123');
+
+    const target = {
+      ...DEFAULT_USER_DATA,
+      geminiApiKey: 'LOCAL_DEVICE_KEY',
+    };
+    const restored = decodeSyncCode(code, target);
+    expect(restored.watchlist).toEqual(['TW_2330', 'TW_2317', 'TW_2454']);
+    expect(restored.marketBias).toBe('short');
+    expect(restored.stockNotes.TW_2330).toBe('長線核心持股');
+    expect(restored.geminiApiKey).toBe('LOCAL_DEVICE_KEY');
   });
 });
