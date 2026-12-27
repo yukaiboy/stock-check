@@ -21,6 +21,7 @@ import {
   buildTradeJournalCsv,
   calcPositionPnl,
   computeMarketBreadth,
+  computePricePositionMetrics,
   computeSectorRotation,
   evaluatePriceAlert,
   formatAiConsultSummary,
@@ -584,5 +585,13 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(aiText).toContain('Stock-Check 個股會診');
     expect(aiText).toContain('明日看漲');
     expect(aiText).toContain('專科分析師明細');
+
+    const pos = computePricePositionMetrics(
+      makeSnapshot({ close: 100, high20: 105, high60: 120, ma20: 95, ma60: 80, bias20: 5.26 })
+    );
+    expect(pos.distHigh20Pct).toBeCloseTo(-4.76, 2);
+    expect(pos.distHigh60Pct).toBeCloseTo(-16.67, 2);
+    expect(pos.biasMa20Pct).toBeCloseTo(5.26, 2);
+    expect(pos.biasMa60Pct).toBe(25);
   });
 });

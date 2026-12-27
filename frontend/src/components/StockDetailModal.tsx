@@ -32,6 +32,7 @@ import {
 import { applyWeightsToAnalysis, getEffectiveWeights } from '../utils/analystEval';
 import { getSemanticColors } from '../utils/colorScheme';
 import { type BacktestStrategyId, runBacktest } from '../utils/kline';
+import { computePricePositionMetrics } from '../utils/marketAnalytics';
 import {
   calcRiskRewardStats,
   deriveSmartPlanLevels,
@@ -640,6 +641,80 @@ export function StockDetailModal({
                   );
                 })}
               </div>
+
+              {/* 位階體檢列（距 20日/60日高點回檔幅度 ＋ 月線/季線乖離 %） */}
+              {(() => {
+                const pos = computePricePositionMetrics(snap);
+                const items = [
+                  {
+                    label: '距 20 日高點',
+                    val: pos.distHigh20Pct,
+                    tone:
+                      pos.distHigh20Pct == null
+                        ? 'neutral'
+                        : pos.distHigh20Pct >= -3
+                          ? 'good'
+                          : pos.distHigh20Pct <= -12
+                            ? 'bad'
+                            : 'warn',
+                  },
+                  {
+                    label: '距 60 日高點',
+                    val: pos.distHigh60Pct,
+                    tone:
+                      pos.distHigh60Pct == null
+                        ? 'neutral'
+                        : pos.distHigh60Pct >= -5
+                          ? 'good'
+                          : pos.distHigh60Pct <= -18
+                            ? 'bad'
+                            : 'warn',
+                  },
+                  {
+                    label: '月線 (MA20) 乖離',
+                    val: pos.biasMa20Pct,
+                    tone:
+                      pos.biasMa20Pct == null
+                        ? 'neutral'
+                        : pos.biasMa20Pct >= 0 && pos.biasMa20Pct <= 10
+                          ? 'good'
+                          : pos.biasMa20Pct > 12
+                            ? 'warn'
+                            : pos.biasMa20Pct < -8
+                              ? 'bad'
+                              : 'neutral',
+                  },
+                  {
+                    label: '季線 (MA60) 乖離',
+                    val: pos.biasMa60Pct,
+                    tone:
+                      pos.biasMa60Pct == null
+                        ? 'neutral'
+                        : pos.biasMa60Pct >= 0 && pos.biasMa60Pct <= 15
+                          ? 'good'
+                          : pos.biasMa60Pct > 20
+                            ? 'warn'
+                            : pos.biasMa60Pct < -10
+                              ? 'bad'
+                              : 'neutral',
+                  },
+                ] as const;
+                return (
+                  <div className="th-subtle grid grid-cols-2 gap-2 rounded-xl border p-2.5 sm:grid-cols-4">
+                    {items.map((it) => {
+                      const tc = toneClasses(it.tone, sem);
+                      return (
+                        <div key={it.label} className="text-center">
+                          <div className="th-text-muted text-[0.6875rem]">{it.label}</div>
+                          <div className={`mt-0.5 font-mono text-xs font-bold ${tc.val}`}>
+                            {it.val != null ? `${it.val > 0 ? '+' : ''}${it.val}%` : '-'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           )}
 

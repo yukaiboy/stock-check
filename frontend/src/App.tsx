@@ -2,18 +2,16 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   ArrowUpDown,
   BarChart3,
   Check,
   Copy,
   Filter,
   Flame,
-  GripVertical,
   LayoutGrid,
   Loader2,
   PanelLeft,
+  RefreshCw,
   Scale,
   Search,
   Settings,
@@ -51,6 +49,7 @@ import {
 import { InfoTooltip } from './components/InfoTooltip';
 import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
 import { StockCard } from './components/StockCard';
+import { StockTable } from './components/StockTable';
 import {
   calcPositionPnl,
   evaluatePriceAlert,
@@ -111,6 +110,9 @@ export default function App() {
   const [compareKeys, setCompareKeys] = useState<string[]>([]);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [reportCopied, setReportCopied] = useState(false);
+  const [top5AddedNotice, setTop5AddedNotice] = useState<string | null>(null);
+  const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
+  const [pwaUpdateDismissed, setPwaUpdateDismissed] = useState(false);
   const [meta, setMeta] = useState<MetaInfo | null>(null);
   const [picks, setPicks] = useState<DailyPicksData>({ TW: [], US: [] });
   const [screener, setScreener] = useState<StockSnapshot[]>([]);
@@ -882,164 +884,83 @@ export default function App() {
     );
   };
 
-  /** 高密度專業看盤表格視圖 */
-  const renderStockTable = (list: StockSnapshot[], options?: { sortable?: boolean }) => {
-    const sortable = Boolean(options?.sortable);
-    return (
-      <div className="th-surface overflow-hidden rounded-2xl border shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="th-subtle th-border th-text-muted border-b text-[0.75rem] uppercase">
-              <tr>
-                {sortable && <th className="w-16 px-2.5 py-2.5 font-semibold">排序</th>}
-                <th className="px-3.5 py-2.5 font-semibold">標的</th>
-                <th className="px-3 py-2.5 text-right font-semibold">現價</th>
-                <th className="px-3 py-2.5 text-right font-semibold">單日</th>
-                <th className="px-3 py-2.5 text-right font-semibold">20日</th>
-                <th className="px-3 py-2.5 text-right font-semibold">RSI</th>
-                <th className="px-3 py-2.5 text-right font-semibold">量比</th>
-                <th className="px-3 py-2.5 text-right font-semibold">法人 / PE</th>
-                <th className="px-3 py-2.5 text-center font-semibold">評分</th>
-                <th className="px-3 py-2.5 text-center font-semibold">自選</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((s, idx) => {
-                const key = stockKey(s);
-                const watched = userData.watchlist.includes(key);
-                const score = getDisplayScore(s);
-                const pct = s.pct_1d ?? 0;
-                const isDragging = sortable && draggedKey === key;
-                const isDragOver = sortable && dragOverKey === key && draggedKey !== key;
-                return (
-                  <tr
-                    key={key}
-                    draggable={sortable}
-                    onDragStart={(e) => {
-                      if (!sortable) return;
-                      setDraggedKey(key);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', key);
-                    }}
-                    onDragOver={(e) => {
-                      if (!sortable) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                      if (dragOverKey !== key) setDragOverKey(key);
-                    }}
-                    onDragLeave={() => {
-                      if (sortable && dragOverKey === key) setDragOverKey(null);
-                    }}
-                    onDrop={(e) => {
-                      if (!sortable) return;
-                      e.preventDefault();
-                      const source = e.dataTransfer.getData('text/plain') || draggedKey;
-                      if (source) reorderWatchlist(source, key);
-                      setDraggedKey(null);
-                      setDragOverKey(null);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedKey(null);
-                      setDragOverKey(null);
-                    }}
-                    onClick={() => openStockModal(s, list)}
-                    className={`th-border th-surface-hover cursor-pointer border-b transition last:border-none ${
-                      isDragging ? 'opacity-45' : ''
-                    } ${isDragOver ? 'bg-[var(--accent-soft)]' : ''}`}
-                  >
-                    {sortable && (
-                      <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-0.5">
-                          <span
-                            className="th-text-muted cursor-grab p-0.5 active:cursor-grabbing"
-                            title="拖拉排序"
-                          >
-                            <GripVertical className="h-3.5 w-3.5" />
-                          </span>
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => moveWatchlistItem(key, -1)}
-                            className="th-text-sub rounded p-0.5 hover:opacity-80 disabled:opacity-25"
-                            title="上移"
-                            aria-label="上移"
-                          >
-                            <ArrowUp className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx >= list.length - 1}
-                            onClick={() => moveWatchlistItem(key, 1)}
-                            className="th-text-sub rounded p-0.5 hover:opacity-80 disabled:opacity-25"
-                            title="下移"
-                            aria-label="下移"
-                          >
-                            <ArrowDown className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                    <td className="px-3.5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="th-accent-soft rounded border px-1 py-0.5 text-[0.625rem] font-bold">
-                          {s.market}
-                        </span>
-                        <span className="th-text font-mono font-bold">{s.symbol}</span>
-                        <span className="th-text-sub max-w-[120px] truncate">{s.name}</span>
-                      </div>
-                    </td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-bold ${formatPctClass(s.pct_1d)}`}>
-                      {s.close}
-                    </td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium ${formatPctClass(s.pct_1d)}`}>
-                      {pct >= 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`}
-                    </td>
-                    <td className={`px-3 py-2.5 text-right font-mono ${formatPctClass(s.pct_20d)}`}>
-                      {s.pct_20d != null ? `${s.pct_20d > 0 ? '+' : ''}${s.pct_20d.toFixed(1)}%` : '-'}
-                    </td>
-                    <td className="th-text-sub px-3 py-2.5 text-right font-mono">
-                      {s.rsi14?.toFixed(1) ?? '-'}
-                    </td>
-                    <td className="th-text-sub px-3 py-2.5 text-right font-mono">
-                      {s.vol_ratio ? `${s.vol_ratio.toFixed(2)}x` : '-'}
-                    </td>
-                    <td className="th-text-sub px-3 py-2.5 text-right font-mono">
-                      {s.market === 'TW' && s.inst_total != null
-                        ? `${s.inst_total > 0 ? '+' : ''}${s.inst_total}張`
-                        : s.pe_ratio != null
-                          ? `PE ${s.pe_ratio.toFixed(1)}`
-                          : '-'}
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <span className="th-accent-soft inline-block min-w-[36px] rounded-md border px-1.5 py-0.5 font-mono font-bold">
-                        {score}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleWatch(s);
-                        }}
-                        className="th-text-muted p-1 hover:text-amber-500"
-                      >
-                        <Star
-                          className="h-3.5 w-3.5"
-                          fill={watched ? '#f59e0b' : 'none'}
-                          color={watched ? '#f59e0b' : 'currentColor'}
-                        />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
+  // PWA 新版本自動偵測（啟動與切回前景時檢查 Service Worker，浮現底部一鍵更新膠囊）
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    let active = true;
+    const checkSw = async () => {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) return;
+        if (reg.waiting) {
+          if (active) setPwaUpdateReady(true);
+          return;
+        }
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller && active) {
+              setPwaUpdateReady(true);
+            }
+          });
+        });
+        await reg.update();
+      } catch {
+        // 忽略本機無 SW 環境
+      }
+    };
+    checkSw();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkSw();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  const handleWatchTop5Picks = () => {
+    const top5 = activeTwPicks.slice(0, 5).map((s) => stockKey(s));
+    if (top5.length === 0) return;
+    let added = 0;
+    setUserData((prev) => {
+      const existing = new Set(prev.watchlist);
+      const toAppend = top5.filter((k) => !existing.has(k));
+      added = toAppend.length;
+      if (toAppend.length === 0) return prev;
+      return { ...prev, watchlist: [...prev.watchlist, ...toAppend] };
+    });
+    setTop5AddedNotice(added > 0 ? `已收藏 ${added} 檔` : 'Top 5 已全在自選');
+    setTimeout(() => setTop5AddedNotice(null), 2200);
   };
+
+  /** 高密度專業看盤表格視圖（委派獨立可排序 StockTable 元件） */
+  const renderStockTable = (list: StockSnapshot[], options?: { sortable?: boolean }) => (
+    <StockTable
+      list={list}
+      sortable={Boolean(options?.sortable)}
+      watchlist={userData.watchlist}
+      compareKeys={compareKeys}
+      tradePlans={userData.tradePlans}
+      positions={userData.positions}
+      marketBias={userData.marketBias}
+      sem={sem}
+      draggedKey={draggedKey}
+      dragOverKey={dragOverKey}
+      getDisplayScore={getDisplayScore}
+      getShortDefensePrice={getShortDefensePrice}
+      formatPctClass={formatPctClass}
+      onOpenStock={(s, contextList) => openStockModal(s, contextList)}
+      onToggleWatch={toggleWatch}
+      onToggleCompare={toggleCompareStock}
+      onMoveItem={moveWatchlistItem}
+      onReorder={reorderWatchlist}
+      onSetDraggedKey={setDraggedKey}
+      onSetDragOverKey={setDragOverKey}
+    />
+  );
 
   const renderViewToggle = () => (
     <div className="th-subtle inline-flex rounded-xl border p-1 text-xs">
@@ -1413,7 +1334,20 @@ export default function App() {
                   )
                 )}
               </div>
-              {renderViewToggle()}
+              <div className="flex items-center gap-2">
+                {activeTwPicks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleWatchTop5Picks}
+                    className="th-surface th-text-sub inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:opacity-85"
+                    title="將本頁前 5 名一鍵加入自選股"
+                  >
+                    <Star className="h-3.5 w-3.5 text-amber-400" />
+                    <span>{top5AddedNotice || '收藏 Top 5'}</span>
+                  </button>
+                )}
+                {renderViewToggle()}
+              </div>
             </div>
 
             {userData.viewMode === 'table' ? (
@@ -2124,6 +2058,32 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* PWA 發現新版本底部提示膠囊（不中斷看盤，可關閉） */}
+      {pwaUpdateReady && !pwaUpdateDismissed && (
+        <div className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl border border-emerald-500/50 bg-slate-950/95 px-3.5 py-2.5 text-xs shadow-2xl backdrop-blur-md lg:bottom-5">
+          <div className="flex items-center gap-2 text-emerald-300">
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+            <span className="font-medium">發現 Stock-Check 新版本</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPwaUpdateDismissed(true)}
+              className="rounded-lg px-2 py-1 text-slate-400 hover:text-slate-200"
+            >
+              稍後
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg bg-emerald-500 px-3 py-1 font-bold text-slate-950 transition hover:opacity-90"
+            >
+              立即更新
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 多股 PK 比較浮動膠囊列（已選 ≥1 檔時顯示） */}
       {comparedStocks.length > 0 && (

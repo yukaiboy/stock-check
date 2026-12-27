@@ -680,3 +680,27 @@ export function formatAiConsultSummary(params: {
   lines.push('', '※ 僅供技術研究與資訊整理參考，不構成任何投資建議。');
   return lines.join('\n');
 }
+
+export interface PricePositionMetrics {
+  distHigh20Pct: number | null;
+  distHigh60Pct: number | null;
+  biasMa20Pct: number | null;
+  biasMa60Pct: number | null;
+}
+
+/**
+ * 計算個股目前價位之位階體檢指標（距 20日/60日高點回檔幅度、月線/季線乖離率 %）。
+ */
+export function computePricePositionMetrics(snap: StockSnapshot): PricePositionMetrics {
+  const close = snap.close;
+  const pctFrom = (ref: number | null | undefined): number | null => {
+    if (!close || close <= 0 || ref == null || ref <= 0) return null;
+    return Number((((close - ref) / ref) * 100).toFixed(2));
+  };
+  return {
+    distHigh20Pct: pctFrom(snap.high20),
+    distHigh60Pct: pctFrom(snap.high60),
+    biasMa20Pct: snap.bias20 != null ? Number(snap.bias20.toFixed(2)) : pctFrom(snap.ma20),
+    biasMa60Pct: pctFrom(snap.ma60),
+  };
+}
