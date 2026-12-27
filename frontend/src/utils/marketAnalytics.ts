@@ -1,5 +1,33 @@
-import type { StockSnapshot, TradePlan } from '../types';
+import type { PositionRecord, StockSnapshot, TradePlan } from '../types';
 import { isInverseEtfSymbol } from './tradePlan';
+
+export interface MarketBreadth {
+  total: number;
+  upCount: number;
+  downCount: number;
+  flatCount: number;
+  upPct: number;
+  downPct: number;
+  instNetTotal: number;
+}
+
+export interface PositionPnl {
+  shares: number;
+  avgCost: number;
+  direction: 'long' | 'short';
+  costBasis: number;
+  marketValue: number;
+  pnlAmount: number;
+  pnlPct: number;
+}
+
+export interface PortfolioSummary {
+  holdingCount: number;
+  totalCost: number;
+  totalValue: number;
+  totalPnl: number;
+  totalPnlPct: number;
+}
 
 export interface SectorStat {
   sector: string;
@@ -244,4 +272,98 @@ export function evaluatePriceAlert(
     }
   }
   return null;
+}
+
+/**
+ * 統計台股全市場廣度（上漲／下跌／平盤家數與三大法人合計淨買賣超張數），
+ * 幫助快速辨別「全面普漲」或「權值拉積盤」。
+ */
+export function computeMarketBreadth(stocks: StockSnapshot[]): MarketBreadth | null {
+  let total = 0;
+  let upCount = 0;
+  let downCount = 0;
+  let flatCount = 0;
+  let instNetTotal = 0;
+
+  for (const s of stocks) {
+    if (s.market !== 'TW') continue;
+    if (s.pct_1d == null) continue;
+    total += 1;
+    if (s.pct_1d > 0) upCount += 1;
+    else if (s.pct_1d < 0) downCount += 1;
+    else flatCount += 1;
+    if (s.inst_total != null) instNetTotal += s.inst_total;
+  }
+
+  if (total === 0) return null;
+  return {
+    total,
+    upCount,
+    downCount,
+    flatCount,
+    upPct: Number(((upCount / total) * 100).toFixed(1)),
+    downPct: Number(((downCount / total) * 100).toFixed(1)),
+    instNetTotal: Math.round(instNetTotal),
+  };
+}
+
+/**
+ * 計算單一持股之未實現損益（支援做多／做空方向；未填股數或成本回傳 null）。
+ */
+export function calcPositionPnl(
+  close: number,
+  pos: PositionRecord | undefined
+): PositionPnl | null {
+  if (!pos || !close || close <= 0) return null;
+  const shares = Number(pos.shares);
+  const avgCost = Number(pos.avgCost);
+  if (!Number.isFinite(shares) || !Number.isFinite(avgCost) || shares <= 0 || avgCost <= 0) {
+    return null;
+  }
+  const direction = pos.direction === 'short' ? 'short' : 'long';
+  const costBasis = shares * avgCost;
+  const marketValue = shares * close;
+  const pnlAmount = direction === 'short' ? (avgCost - close) * shares : (close - avgCost) * shares;
+  const pnlPct = (pnlAmount / costBasis) * 100;
+  return {
+    shares,
+    avgCost,
+    direction,
+    costBasis: Math.round(costBasis),
+    marketValue: Math.round(marketValue),
+    pnlAmount: Math.round(pnlAmount),
+    pnlPct: Number(pnlPct.toFixed(2)),
+  };
+}
+
+/**
+ * 彙總自選清單內所有有效持股之總成本、總市值與未實現總損益。
+ */
+export function summarizePortfolio(
+  stocks: StockSnapshot[],
+  positions: Record<string, PositionRecord>
+): PortfolioSummary | null {
+  let holdingCount = 0;
+  let totalCost = 0;
+  let totalValue = 0;
+  let totalPnl = 0;
+
+  for (const s of stocks) {
+    const key = `${s.market}_${s.symbol}`;
+    const pnl = calcPositionPnl(s.close, positions[key]);
+    if (!pnl) continue;
+    holdingCount += 1;
+    totalCost += pnl.costBasis;
+    totalValue += pnl.marketValue;
+    totalPnl += pnl.pnlAmount;
+  }
+
+  if (holdingCount === 0 || totalCost <= 0) return null;
+  return {
+    holdingCount,
+    totalCost: Math.round(totalCost),
+    totalValue: Math.round(totalValue),
+    totalPnl: Math.round(totalPnl),
+    totalPnlPct: Number(((totalPnl / totalCost) * 100).toFixed(2)),
+  };
 }

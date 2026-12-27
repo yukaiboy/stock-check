@@ -249,6 +249,12 @@ export interface TradePlan {
   showOnChart: boolean;
 }
 
+export interface PositionRecord {
+  shares: string;
+  avgCost: string;
+  direction: 'long' | 'short';
+}
+
 export interface DailyScoreLogEntry {
   date: string;
   stockKey: string;
@@ -280,4 +286,5 @@ export interface LocalUserData {
   fontScale: FontScale;
   stockNotes: Record<string, string>;
   tradePlans: Record<string, TradePlan>;
+  positions: Record<string, PositionRecord>;
 }

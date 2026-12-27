@@ -24,6 +24,7 @@ export const DEFAULT_USER_DATA: LocalUserData = {
   fontScale: 'normal',
   stockNotes: {},
   tradePlans: {},
+  positions: {},
 };
 
 export function loadUserData(): LocalUserData {
@@ -75,6 +76,8 @@ export function loadUserData(): LocalUserData {
         parsed.stockNotes && typeof parsed.stockNotes === 'object' ? parsed.stockNotes : {},
       tradePlans:
         parsed.tradePlans && typeof parsed.tradePlans === 'object' ? parsed.tradePlans : {},
+      positions:
+        parsed.positions && typeof parsed.positions === 'object' ? parsed.positions : {},
     };
   } catch {
     return { ...DEFAULT_USER_DATA };
@@ -106,6 +109,7 @@ function buildSafeBackupPayload(data: LocalUserData) {
     fontScale: data.fontScale,
     stockNotes: data.stockNotes,
     tradePlans: data.tradePlans,
+    positions: data.positions,
   };
 }
 
@@ -213,5 +217,9 @@ export function parseUserBackup(jsonText: string, current: LocalUserData): Local
       parsed.tradePlans && typeof parsed.tradePlans === 'object'
         ? { ...current.tradePlans, ...parsed.tradePlans }
         : current.tradePlans,
+    positions:
+      parsed.positions && typeof parsed.positions === 'object'
+        ? { ...current.positions, ...parsed.positions }
+        : current.positions,
   };
 }

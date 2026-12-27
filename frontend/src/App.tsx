@@ -27,6 +27,7 @@ import type {
   MarketBias,
   MarketIndexSummary,
   MetaInfo,
+  PositionRecord,
   ScreenerFilters,
   SkillManifestItem,
   StockSnapshot,
@@ -46,7 +47,11 @@ import { InfoTooltip } from './components/InfoTooltip';
 import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { StockCard } from './components/StockCard';
-import { evaluatePriceAlert } from './utils/marketAnalytics';
+import {
+  calcPositionPnl,
+  evaluatePriceAlert,
+  summarizePortfolio,
+} from './utils/marketAnalytics';
 
 // 懶載入大型分頁與互動視窗，讓手機首屏下載體積大幅瘦身
 const StockDetailModal = lazy(() =>
@@ -106,7 +111,7 @@ export default function App() {
   const [selectedStock, setSelectedStock] = useState<StockSnapshot | null>(null);
   const [selectedStockList, setSelectedStockList] = useState<StockSnapshot[]>([]);
   const [watchlistHealthFilter, setWatchlistHealthFilter] = useState<
-    'ALL' | 'BULL' | 'FLAT' | 'BEAR' | 'WARN'
+    'ALL' | 'BULL' | 'FLAT' | 'BEAR' | 'WARN' | 'ALERT' | 'HOLDING'
   >('ALL');
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
@@ -530,31 +535,54 @@ export default function App() {
     }
   }, [watchedStocks]);
 
-  // 自選股總體體檢統計（明日偏多 / 區間震盪 / 偏空警戒 / 結構警示）
+  // 自選股總體體檢統計（明日偏多 / 區間震盪 / 偏空警戒 / 結構警示 / 觸價提醒 / 我的持股）
   const watchlistHealth = useMemo(() => {
     let bull = 0;
     let flat = 0;
     let bear = 0;
     let warn = 0;
+    let alert = 0;
+    let holding = 0;
     for (const s of watchedStocks) {
+      const key = stockKey(s);
       const rawScore = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
       if (rawScore >= 65) bull += 1;
       else if (rawScore <= 42) bear += 1;
       else flat += 1;
       if (s.ma_alignment === 'bearish' || s.chip_stage === 'distribution') warn += 1;
+      if (evaluatePriceAlert(s, userData.tradePlans[key], userData.marketBias, getShortDefensePrice(s))) {
+        alert += 1;
+      }
+      if (calcPositionPnl(s.close, userData.positions[key])) {
+        holding += 1;
+      }
     }
-    return { bull, flat, bear, warn };
-  }, [watchedStocks]);
+    return { bull, flat, bear, warn, alert, holding };
+  }, [watchedStocks, userData.tradePlans, userData.marketBias, userData.positions]);
+
+  const portfolioSummary = useMemo(
+    () => summarizePortfolio(watchedStocks, userData.positions),
+    [watchedStocks, userData.positions]
+  );
 
   const displayedWatchedStocks = useMemo(() => {
     const base =
       watchlistHealthFilter === 'ALL'
         ? watchedStocks
         : watchedStocks.filter((s) => {
+            const key = stockKey(s);
             const rawScore = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
             if (watchlistHealthFilter === 'BULL') return rawScore >= 65;
             if (watchlistHealthFilter === 'FLAT') return rawScore > 42 && rawScore < 65;
             if (watchlistHealthFilter === 'BEAR') return rawScore <= 42;
+            if (watchlistHealthFilter === 'ALERT') {
+              return Boolean(
+                evaluatePriceAlert(s, userData.tradePlans[key], userData.marketBias, getShortDefensePrice(s))
+              );
+            }
+            if (watchlistHealthFilter === 'HOLDING') {
+              return Boolean(calcPositionPnl(s.close, userData.positions[key]));
+            }
             return s.ma_alignment === 'bearish' || s.chip_stage === 'distribution';
           });
     if (watchlistSortBy === 'custom') return base;
@@ -579,7 +607,15 @@ export default function App() {
       };
       return (getVal(a) - getVal(b)) * factor;
     });
-  }, [watchedStocks, watchlistHealthFilter, watchlistSortBy, watchlistSortDir]);
+  }, [
+    watchedStocks,
+    watchlistHealthFilter,
+    watchlistSortBy,
+    watchlistSortDir,
+    userData.tradePlans,
+    userData.marketBias,
+    userData.positions,
+  ]);
 
   const openStockModal = (stock: StockSnapshot, contextList: StockSnapshot[]) => {
     setSelectedStockList(contextList);
@@ -664,6 +700,8 @@ export default function App() {
     const priceAlert = watched
       ? evaluatePriceAlert(s, userData.tradePlans[key], userData.marketBias, shortDef)
       : null;
+    const positionPnl = watched ? calcPositionPnl(s.close, userData.positions[key]) : null;
+    const note = watched ? userData.stockNotes[key] : undefined;
 
     return (
       <StockCard
@@ -679,6 +717,8 @@ export default function App() {
         isInverseEtf={isInverseEtf(s)}
         shortDefensePrice={shortDef}
         priceAlert={priceAlert}
+        positionPnl={positionPnl}
+        note={note}
         sortable={sortable}
         index={options?.index}
         total={options?.total}
@@ -1550,13 +1590,40 @@ export default function App() {
                 </div>
               </div>
 
+              {/* 我的持股總損益彙總條（有填寫持股紀錄時自動出現） */}
+              {portfolioSummary && (
+                <div className="th-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-sm">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="th-text font-bold">
+                      我的持股總覽（{portfolioSummary.holdingCount} 檔）
+                    </span>
+                    <span className="th-text-sub font-mono">
+                      成本 {portfolioSummary.totalCost.toLocaleString()}
+                    </span>
+                    <span className="th-text-sub font-mono">
+                      市值 {portfolioSummary.totalValue.toLocaleString()}
+                    </span>
+                  </div>
+                  <div
+                    className={`font-mono text-sm font-bold ${
+                      portfolioSummary.totalPnl >= 0 ? sem.posText : sem.negText
+                    }`}
+                  >
+                    未實現 {portfolioSummary.totalPnl >= 0 ? '+' : ''}
+                    {portfolioSummary.totalPnl.toLocaleString()} (
+                    {portfolioSummary.totalPnlPct >= 0 ? '+' : ''}
+                    {portfolioSummary.totalPnlPct}%)
+                  </div>
+                </div>
+              )}
+
               {/* 自選股總體體檢摘要條（點擊任一格一鍵過濾對應自選股） */}
               {watchedStocks.length > 0 && (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 sm:gap-2.5">
                   {[
                     {
                       id: 'BULL' as const,
-                      label: '明日偏多 (≥65)',
+                      label: '明日偏多',
                       count: watchlistHealth.bull,
                       valCls: sem.posText,
                       activeBorder: sem.posBorder,
@@ -1570,17 +1637,31 @@ export default function App() {
                     },
                     {
                       id: 'BEAR' as const,
-                      label: '偏空警戒 (≤42)',
+                      label: '偏空警戒',
                       count: watchlistHealth.bear,
                       valCls: sem.negText,
                       activeBorder: sem.negBorder,
                     },
                     {
                       id: 'WARN' as const,
-                      label: '結構警示 (空頭/派發)',
+                      label: '結構警示',
                       count: watchlistHealth.warn,
                       valCls: watchlistHealth.warn > 0 ? sem.negText : 'th-text-muted',
                       activeBorder: sem.negBorder,
+                    },
+                    {
+                      id: 'ALERT' as const,
+                      label: '觸價提醒',
+                      count: watchlistHealth.alert,
+                      valCls: watchlistHealth.alert > 0 ? sem.warnText : 'th-text-muted',
+                      activeBorder: sem.warnBorder,
+                    },
+                    {
+                      id: 'HOLDING' as const,
+                      label: '我的持股',
+                      count: watchlistHealth.holding,
+                      valCls: watchlistHealth.holding > 0 ? 'text-[var(--accent)]' : 'th-text-muted',
+                      activeBorder: 'border-[var(--accent)]',
                     },
                   ].map((box) => {
                     const active = watchlistHealthFilter === box.id;
@@ -1781,6 +1862,17 @@ export default function App() {
                 ...prev,
                 tradePlans: { ...prev.tradePlans, [k]: nextPlan },
               }))
+            }
+            onUpdatePosition={(k, nextPos: PositionRecord | null) =>
+              setUserData((prev) => {
+                const nextPositions = { ...prev.positions };
+                if (nextPos === null) {
+                  delete nextPositions[k];
+                } else {
+                  nextPositions[k] = nextPos;
+                }
+                return { ...prev, positions: nextPositions };
+              })
             }
             onClose={() => setSelectedStock(null)}
           />

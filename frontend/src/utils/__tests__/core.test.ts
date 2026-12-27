@@ -16,7 +16,13 @@ import {
   computeWeightedNextDayForecast,
 } from '../localAnalysis';
 import { calcRiskRewardStats, deriveSmartPlanLevels, isInverseEtfSymbol } from '../tradePlan';
-import { computeSectorRotation, evaluatePriceAlert } from '../marketAnalytics';
+import {
+  calcPositionPnl,
+  computeMarketBreadth,
+  computeSectorRotation,
+  evaluatePriceAlert,
+  summarizePortfolio,
+} from '../marketAnalytics';
 import { DEFAULT_USER_DATA, decodeSyncCode, encodeSyncCode } from '../storage';
 
 function makeBars(count: number, startPrice: number, drift: number): KlinePoint[] {
@@ -345,5 +351,54 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(restored.marketBias).toBe('short');
     expect(restored.stockNotes.TW_2330).toBe('長線核心持股');
     expect(restored.geminiApiKey).toBe('LOCAL_DEVICE_KEY');
+  });
+
+  it('市場廣度統計能精準計算台股漲跌家數比與三大法人合計', () => {
+    const pool: StockSnapshot[] = [
+      makeSnapshot({ market: 'TW', symbol: '2330', pct_1d: 2.0, inst_total: 1500 }),
+      makeSnapshot({ market: 'TW', symbol: '2454', pct_1d: 0.0, inst_total: 100 }),
+      makeSnapshot({ market: 'TW', symbol: '2603', pct_1d: -1.5, inst_total: -600 }),
+      makeSnapshot({ market: 'US', symbol: 'NVDA', pct_1d: 5.0, inst_total: 9999 }), // 美股應被排除
+    ];
+    const b = computeMarketBreadth(pool);
+    expect(b).not.toBeNull();
+    expect(b!.total).toBe(3);
+    expect(b!.upCount).toBe(1);
+    expect(b!.flatCount).toBe(1);
+    expect(b!.downCount).toBe(1);
+    expect(b!.instNetTotal).toBe(1000);
+  });
+
+  it('持股未實現損益支援做多與融券空單，並正確彙總組合總損益與同步碼保留', () => {
+    const longPnl = calcPositionPnl(110, { shares: '1000', avgCost: '100', direction: 'long' });
+    expect(longPnl).not.toBeNull();
+    expect(longPnl!.pnlAmount).toBe(10000);
+    expect(longPnl!.pnlPct).toBe(10);
+
+    const shortPnl = calcPositionPnl(90, { shares: '1000', avgCost: '100', direction: 'short' });
+    expect(shortPnl).not.toBeNull();
+    expect(shortPnl!.pnlAmount).toBe(10000);
+    expect(shortPnl!.pnlPct).toBe(10);
+
+    const stocks = [
+      makeSnapshot({ market: 'TW', symbol: '2330', close: 110 }),
+      makeSnapshot({ market: 'TW', symbol: '2603', close: 90 }),
+    ];
+    const positions = {
+      TW_2330: { shares: '1000', avgCost: '100', direction: 'long' as const },
+      TW_2603: { shares: '1000', avgCost: '100', direction: 'short' as const },
+    };
+    const summary = summarizePortfolio(stocks, positions);
+    expect(summary).not.toBeNull();
+    expect(summary!.holdingCount).toBe(2);
+    expect(summary!.totalCost).toBe(200000);
+    expect(summary!.totalPnl).toBe(20000);
+    expect(summary!.totalPnlPct).toBe(10);
+
+    // 確認同步碼能完整保留 positions
+    const code = encodeSyncCode({ ...DEFAULT_USER_DATA, positions });
+    const restored = decodeSyncCode(code, DEFAULT_USER_DATA);
+    expect(restored.positions.TW_2330.shares).toBe('1000');
+    expect(restored.positions.TW_2603.direction).toBe('short');
   });
 });

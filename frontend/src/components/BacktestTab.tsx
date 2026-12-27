@@ -1,7 +1,8 @@
-import { Activity, Calculator } from 'lucide-react';
-import type { AiAnalysis, StockSnapshot, TradePlan } from '../types';
+import { Activity, Briefcase, Calculator, Trash2 } from 'lucide-react';
+import type { AiAnalysis, PositionRecord, StockSnapshot, TradePlan } from '../types';
 import type { SemanticPalette } from '../utils/colorScheme';
 import type { BacktestResult, BacktestStrategyId } from '../utils/kline';
+import { calcPositionPnl } from '../utils/marketAnalytics';
 import { type RiskRewardStats, deriveSmartPlanLevels } from '../utils/tradePlan';
 import { InfoTooltip } from './InfoTooltip';
 
@@ -29,6 +30,8 @@ interface BacktestTabProps {
   plan: TradePlan;
   onUpdatePlanField: (patch: Partial<TradePlan>) => void;
   rrStats: RiskRewardStats | null;
+  position?: PositionRecord;
+  onUpdatePosition: (next: PositionRecord | null) => void;
 }
 
 /**
@@ -53,7 +56,15 @@ export function BacktestTab({
   plan,
   onUpdatePlanField,
   rrStats,
+  position,
+  onUpdatePosition,
 }: BacktestTabProps) {
+  const pos: PositionRecord = position || {
+    shares: '',
+    avgCost: '',
+    direction: isShortMode ? 'short' : 'long',
+  };
+  const posPnl = calcPositionPnl(snap.close, pos);
   return (
     <div className="space-y-5">
       {/* 單股 3 年簡易策略回測 */}
@@ -366,6 +377,97 @@ export function BacktestTab({
               : '做多模式請確認：目標停利價 > 進場價 > 防守停損價（或點右上「套用支撐/壓力」一鍵帶入）。'}
           </p>
         )}
+      </div>
+
+      {/* 輕量持股成本與未實現損益追蹤 */}
+      <div className="th-surface rounded-2xl border p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="th-text flex items-center gap-2 text-sm font-bold">
+            <Briefcase className="h-4 w-4 text-[var(--accent)]" />
+            <span>我的持股紀錄（未實現損益追蹤）</span>
+            <InfoTooltip
+              title="輕量持股追蹤"
+              meaning="填寫持有股數與平均成本價後，系統會自動計算目前未實現損益，並同步彙總於「自選股」頂部總損益列（未填即純觀察股）。"
+              guide="怎麼看：資料僅存於手機本機 localStorage，可隨「設定 → 同步碼 / JSON 備份」跨裝置同步，不含券商手續費與證交稅。"
+              align="left"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="th-subtle inline-flex rounded-lg border p-0.5 text-[0.75rem]">
+              <button
+                type="button"
+                onClick={() => onUpdatePosition({ ...pos, direction: 'long' })}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  pos.direction === 'long' ? 'th-accent-btn' : 'th-text-sub'
+                }`}
+              >
+                做多持有
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdatePosition({ ...pos, direction: 'short' })}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  pos.direction === 'short' ? 'th-accent-btn' : 'th-text-sub'
+                }`}
+              >
+                融券空單
+              </button>
+            </div>
+            {(pos.shares || pos.avgCost) && (
+              <button
+                type="button"
+                onClick={() => onUpdatePosition(null)}
+                className="th-subtle th-text-muted inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[0.75rem] hover:text-rose-400"
+                title="清除持股紀錄（轉回純觀察股）"
+              >
+                <Trash2 className="h-3 w-3" /> 清除
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="th-input rounded-xl border p-2.5 text-center">
+            <div className="th-text-muted text-[0.75rem]">持有股數（1張=1000股）</div>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={pos.shares}
+              placeholder="例如 1000"
+              onChange={(e) => onUpdatePosition({ ...pos, shares: e.target.value })}
+              className="th-text mt-1 w-full bg-transparent text-center font-mono text-sm font-semibold focus:outline-none"
+            />
+          </div>
+          <div className="th-input rounded-xl border p-2.5 text-center">
+            <div className="th-text-muted text-[0.75rem]">平均成本價</div>
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              value={pos.avgCost}
+              placeholder={String(snap.close)}
+              onChange={(e) => onUpdatePosition({ ...pos, avgCost: e.target.value })}
+              className="th-text mt-1 w-full bg-transparent text-center font-mono text-sm font-semibold focus:outline-none"
+            />
+          </div>
+          <div className="th-subtle col-span-2 flex flex-col justify-center rounded-xl border p-2.5 text-center sm:col-span-1">
+            <div className="th-text-muted text-[0.75rem]">未實現損益（現價 {snap.close}）</div>
+            {posPnl ? (
+              <div
+                className={`mt-1 font-mono text-sm font-bold ${
+                  posPnl.pnlAmount >= 0 ? sem.posText : sem.negText
+                }`}
+              >
+                {posPnl.pnlAmount >= 0 ? '+' : ''}
+                {posPnl.pnlAmount.toLocaleString()} ({posPnl.pnlPct >= 0 ? '+' : ''}
+                {posPnl.pnlPct}%)
+              </div>
+            ) : (
+              <div className="th-text-muted mt-1 text-xs">輸入股數與均價即自動試算</div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

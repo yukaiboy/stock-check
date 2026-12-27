@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Layers, Star, TrendingUp } from 'lucide-react';
 import type { MarketIndexSummary, StockSnapshot } from '../types';
 import { getSemanticColors } from '../utils/colorScheme';
-import { computeSectorRotation } from '../utils/marketAnalytics';
+import { computeMarketBreadth, computeSectorRotation } from '../utils/marketAnalytics';
 
 /** 20 日迷你走勢折線（Sparkline，支援淡色面積陰影） */
 export function MiniSparkline({
@@ -105,6 +105,7 @@ export function MacroIndicesPanel({
     () => computeSectorRotation(allStocks, sectorPeriod, marketBias, 6),
     [allStocks, sectorPeriod, marketBias]
   );
+  const breadth = useMemo(() => computeMarketBreadth(allStocks), [allStocks]);
 
   if (indices.length === 0 && usLeaders.length === 0 && sectorStats.length === 0) return null;
 
@@ -347,6 +348,53 @@ export function MacroIndicesPanel({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 台股全市場廣度條（騰落家數比 ＋ 三大法人總買賣超，一眼判別普漲或拉積盤） */}
+      {indicesExpanded && breadth && (
+        <div className="th-border mt-3 border-t pt-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.75rem]">
+            <div className="flex flex-wrap items-center gap-2 font-mono">
+              <span className="th-text-muted font-sans font-medium">台股廣度</span>
+              <span className={`font-semibold ${sem.posText}`}>
+                漲 {breadth.upCount} ({breadth.upPct}%)
+              </span>
+              <span className="th-text-muted">平 {breadth.flatCount}</span>
+              <span className={`font-semibold ${sem.negText}`}>
+                跌 {breadth.downCount} ({breadth.downPct}%)
+              </span>
+            </div>
+            <span
+              className={`font-mono font-semibold ${
+                breadth.instNetTotal > 0
+                  ? sem.posText
+                  : breadth.instNetTotal < 0
+                    ? sem.negText
+                    : 'th-text-muted'
+              }`}
+              title="全市場收錄台股之三大法人合計淨買賣超張數"
+            >
+              市場法人 {breadth.instNetTotal > 0 ? `+${breadth.instNetTotal.toLocaleString()}` : breadth.instNetTotal.toLocaleString()}張
+            </span>
+          </div>
+          <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-500/20">
+            <div
+              className={`${sem.posBg} transition-all`}
+              style={{ width: `${breadth.upPct}%` }}
+              title={`上漲 ${breadth.upCount} 家`}
+            />
+            <div
+              className="bg-slate-400/40 transition-all"
+              style={{ width: `${Math.max(0, 100 - breadth.upPct - breadth.downPct)}%` }}
+              title={`平盤 ${breadth.flatCount} 家`}
+            />
+            <div
+              className={`${sem.negBg} transition-all`}
+              style={{ width: `${breadth.downPct}%` }}
+              title={`下跌 ${breadth.downCount} 家`}
+            />
+          </div>
         </div>
       )}
     </div>

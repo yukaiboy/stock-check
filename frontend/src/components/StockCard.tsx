@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, GripVertical, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, StickyNote, Star } from 'lucide-react';
 import type { StockSnapshot } from '../types';
 import type { SemanticPalette } from '../utils/colorScheme';
-import type { PriceAlertBadge } from '../utils/marketAnalytics';
+import type { PositionPnl, PriceAlertBadge } from '../utils/marketAnalytics';
 import { MiniSparkline } from './MacroIndicesPanel';
 
 /** 專業級圓環評分指示器（套用全站紅綠語義） */
@@ -69,6 +69,8 @@ interface StockCardProps {
   isInverseEtf: boolean;
   shortDefensePrice: number | null;
   priceAlert?: PriceAlertBadge | null;
+  positionPnl?: PositionPnl | null;
+  note?: string;
   sortable?: boolean;
   index?: number;
   total?: number;
@@ -99,6 +101,8 @@ export function StockCard({
   isInverseEtf,
   shortDefensePrice,
   priceAlert,
+  positionPnl,
+  note,
   sortable = false,
   index,
   total,
@@ -209,9 +213,20 @@ export function StockCard({
         </div>
       </div>
 
-      {/* 第二行：左側放籌碼法人 / 殖利率，右側放近 20 日迷你走勢線 */}
+      {/* 第二行：左側放持股損益 / 籌碼法人 / 殖利率，右側放近 20 日迷你走勢線 */}
       <div className="mt-2 flex h-7 items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
+          {positionPnl && (
+            <span
+              title={`${positionPnl.direction === 'short' ? '空單' : '持股'} ${positionPnl.shares.toLocaleString()} 股｜均價 ${positionPnl.avgCost}｜未實現 ${positionPnl.pnlAmount >= 0 ? '+' : ''}${positionPnl.pnlAmount.toLocaleString()}`}
+              className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold ${
+                positionPnl.pnlAmount >= 0 ? sem.posPill : sem.negPill
+              }`}
+            >
+              {positionPnl.direction === 'short' ? '空' : '持'}{' '}
+              {positionPnl.pnlPct >= 0 ? `+${positionPnl.pnlPct}%` : `${positionPnl.pnlPct}%`}
+            </span>
+          )}
           {s.market === 'TW' && s.inst_total != null && s.inst_total !== 0 && (
             <span
               className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium ${
@@ -239,6 +254,16 @@ export function StockCard({
           />
         )}
       </div>
+
+      {note && note.trim() && (
+        <div
+          className="th-subtle th-text-sub mt-2 flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[0.6875rem]"
+          title={note}
+        >
+          <StickyNote className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+          <span className="truncate">{note.trim()}</span>
+        </div>
+      )}
 
       <div className="mt-auto pt-3">
         <div className="th-border th-text-muted flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 border-t pt-2.5 font-mono text-[0.75rem]">
