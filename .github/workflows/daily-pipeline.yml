@@ -109,7 +109,7 @@ jobs:
       - name: Test & Build PWA Frontend
         working-directory: frontend
         run: |
-          npm install
+          npm ci
           npm test
           npm run build
 

@@ -508,6 +508,22 @@ export function KlineChart({
 
   const displayBar = hoveredBar || latestBarInfo;
 
+  // 計算當前十字查價 K 棒對應的 MA5 / MA20 / MA60 精準讀數
+  const displayMaValues = useMemo(() => {
+    if (!displayBar) return { ma5: null, ma20: null, ma60: null };
+    const idx = barIndexByDate.get(displayBar.bar.date);
+    if (idx === undefined) return { ma5: null, ma20: null, ma60: null };
+    const avg = (period: number): number | null => {
+      if (idx + 1 < period) return null;
+      let sum = 0;
+      for (let i = idx - period + 1; i <= idx; i += 1) {
+        sum += bars[i].close;
+      }
+      return Number((sum / period).toFixed(2));
+    };
+    return { ma5: avg(5), ma20: avg(20), ma60: avg(60) };
+  }, [displayBar, barIndexByDate, bars]);
+
   return (
     <div className="space-y-2.5">
       {/* 第一列：週期 + 快速區間 */}
@@ -596,6 +612,15 @@ export function KlineChart({
           <span className="th-text-muted">
             量 {Math.round(displayBar.bar.volume / 1000).toLocaleString()}K
           </span>
+          {displayMaValues.ma5 != null && (
+            <span className="text-amber-400">MA5 {displayMaValues.ma5}</span>
+          )}
+          {displayMaValues.ma20 != null && (
+            <span className="text-sky-400">MA20 {displayMaValues.ma20}</span>
+          )}
+          {displayMaValues.ma60 != null && (
+            <span className="text-purple-400">MA60 {displayMaValues.ma60}</span>
+          )}
         </div>
       )}
 

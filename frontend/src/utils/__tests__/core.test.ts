@@ -21,6 +21,7 @@ import {
   buildTradeJournalCsv,
   calcPositionPnl,
   computeMarketBreadth,
+  computePortfolioVsBenchmark,
   computePricePositionMetrics,
   computeSectorRotation,
   evaluatePriceAlert,
@@ -593,5 +594,20 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(pos.distHigh60Pct).toBeCloseTo(-16.67, 2);
     expect(pos.biasMa20Pct).toBeCloseTo(5.26, 2);
     expect(pos.biasMa60Pct).toBe(25);
+
+    const barsA = makeBars(30, 100, 0.005);
+    const bench = barsA.map((b, i) => ({ date: b.date, close: 10000 + i * 20 }));
+    const detailA: StockDetailData = {
+      snapshot: makeSnapshot({ market: 'TW', symbol: '2330', close: barsA[barsA.length - 1].close }),
+      kline: barsA,
+      chips: [],
+      news: [],
+      ai_analysis: null,
+    };
+    const comp = computePortfolioVsBenchmark([detailA], bench, 'equal', {}, 30);
+    expect(comp).not.toBeNull();
+    expect(comp!.points).toHaveLength(30);
+    expect(comp!.alphaPct).toBeCloseTo(comp!.portfolioReturnPct - comp!.benchmarkReturnPct, 2);
+    expect(comp!.maxDrawdownPct).toBeGreaterThanOrEqual(0);
   });
 });

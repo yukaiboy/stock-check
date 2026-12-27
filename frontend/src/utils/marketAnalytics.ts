@@ -1,7 +1,9 @@
 import type {
   AiAnalysis,
+  BenchmarkPoint,
   KlinePoint,
   PositionRecord,
+  StockDetailData,
   StockSnapshot,
   TradeJournalEntry,
   TradePlan,
@@ -702,5 +704,107 @@ export function computePricePositionMetrics(snap: StockSnapshot): PricePositionM
     distHigh60Pct: pctFrom(snap.high60),
     biasMa20Pct: snap.bias20 != null ? Number(snap.bias20.toFixed(2)) : pctFrom(snap.ma20),
     biasMa60Pct: pctFrom(snap.ma60),
+  };
+}
+
+export interface PortfolioBenchmarkResult {
+  points: Array<{ date: string; portfolioPct: number; benchmarkPct: number }>;
+  portfolioReturnPct: number;
+  benchmarkReturnPct: number;
+  alphaPct: number;
+  maxDrawdownPct: number;
+  stockCount: number;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * 計算「自選股等權重」或「現行持股（市值加權）」過去 N 個交易日淨值走勢對比台股大盤基準。
+ */
+export function computePortfolioVsBenchmark(
+  details: StockDetailData[],
+  benchmark: BenchmarkPoint[],
+  mode: 'equal' | 'holdings',
+  positions: Record<string, PositionRecord>,
+  days = 240
+): PortfolioBenchmarkResult | null {
+  if (details.length === 0 || benchmark.length < 10) return null;
+
+  const benchSlice = benchmark.slice(-days);
+  if (benchSlice.length < 10) return null;
+  const benchBase = benchSlice[0].close;
+  if (!benchBase || benchBase <= 0) return null;
+
+  // 挑選納入計算的標的與權重
+  const weightedStocks: Array<{
+    weight: number;
+    closeByDate: Map<string, number>;
+    baseClose: number;
+  }> = [];
+
+  for (const d of details) {
+    if (!d.kline || d.kline.length < 10) continue;
+    const key = `${d.snapshot.market}_${d.snapshot.symbol}`;
+    let weight = 1;
+    if (mode === 'holdings') {
+      const pnl = calcPositionPnl(d.snapshot.close, positions[key]);
+      if (!pnl) continue;
+      weight = Math.max(1, pnl.costBasis);
+    }
+    const closeByDate = new Map<string, number>();
+    for (const bar of d.kline) {
+      closeByDate.set(bar.date, bar.close);
+    }
+    // 找起點日期（或最接近基準起點的第一個有效收盤價）
+    let baseClose: number | null = null;
+    for (const bp of benchSlice) {
+      const c = closeByDate.get(bp.date);
+      if (c != null && c > 0) {
+        baseClose = c;
+        break;
+      }
+    }
+    if (!baseClose) continue;
+    weightedStocks.push({ weight, closeByDate, baseClose });
+  }
+
+  if (weightedStocks.length === 0) return null;
+
+  const lastClose = weightedStocks.map((s) => s.baseClose);
+  const points: PortfolioBenchmarkResult['points'] = [];
+  let peakNav = 1;
+  let maxDd = 0;
+
+  for (const bp of benchSlice) {
+    let sumWeight = 0;
+    let sumNav = 0;
+    weightedStocks.forEach((s, i) => {
+      const c = s.closeByDate.get(bp.date);
+      if (c != null && c > 0) lastClose[i] = c;
+      sumWeight += s.weight;
+      sumNav += (lastClose[i] / s.baseClose) * s.weight;
+    });
+    const nav = sumWeight > 0 ? sumNav / sumWeight : 1;
+    if (nav > peakNav) peakNav = nav;
+    const dd = peakNav > 0 ? ((peakNav - nav) / peakNav) * 100 : 0;
+    if (dd > maxDd) maxDd = dd;
+
+    points.push({
+      date: bp.date,
+      portfolioPct: Number(((nav - 1) * 100).toFixed(2)),
+      benchmarkPct: Number((((bp.close - benchBase) / benchBase) * 100).toFixed(2)),
+    });
+  }
+
+  const last = points[points.length - 1];
+  return {
+    points,
+    portfolioReturnPct: last.portfolioPct,
+    benchmarkReturnPct: last.benchmarkPct,
+    alphaPct: Number((last.portfolioPct - last.benchmarkPct).toFixed(2)),
+    maxDrawdownPct: Number(maxDd.toFixed(2)),
+    stockCount: weightedStocks.length,
+    startDate: points[0].date,
+    endDate: last.date,
   };
 }

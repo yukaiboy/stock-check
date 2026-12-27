@@ -30,6 +30,7 @@ import {
 import { getSemanticColors } from '../utils/colorScheme';
 import {
   buildTradeJournalCsv,
+  computePortfolioVsBenchmark,
   summarizeMonthlyJournal,
   summarizeTradeJournal,
 } from '../utils/marketAnalytics';
@@ -57,6 +58,7 @@ export function AnalystPerformancePage({
   onDeleteJournalEntry,
 }: AnalystPerformancePageProps) {
   const [subView, setSubView] = useState<'replay' | 'logs' | 'journal'>('replay');
+  const [portfolioMode, setPortfolioMode] = useState<'equal' | 'holdings'>('equal');
   const journalSummary = useMemo(
     () => summarizeTradeJournal(userData.tradeJournal),
     [userData.tradeJournal]
@@ -64,6 +66,10 @@ export function AnalystPerformancePage({
   const monthlyJournal = useMemo(
     () => summarizeMonthlyJournal(userData.tradeJournal).slice(0, 6),
     [userData.tradeJournal]
+  );
+  const hasHoldings = useMemo(
+    () => Object.values(userData.positions).some((p) => Number(p.shares) > 0 && Number(p.avgCost) > 0),
+    [userData.positions]
   );
 
   const handleExportJournalCsv = () => {
@@ -849,9 +855,170 @@ export function AnalystPerformancePage({
         </div>
       )}
 
-      {/* === 子分頁 3：我的已實現交易覆盤日誌 === */}
+      {/* === 子分頁 3：我的已實現交易覆盤日誌 ＋ 自選組合 vs 大盤回測 === */}
       {subView === 'journal' && (
         <div className="space-y-4">
+          {/* 自選／持股組合近 1 年淨值曲線 vs. 台股大盤對照 */}
+          {(() => {
+            const effectiveMode = portfolioMode === 'holdings' && hasHoldings ? 'holdings' : 'equal';
+            const benchComp = computePortfolioVsBenchmark(
+              details,
+              twBenchmark,
+              effectiveMode,
+              userData.positions,
+              240
+            );
+            if (!benchComp) return null;
+            let minPct = 0;
+            let maxPct = 0;
+            for (const pt of benchComp.points) {
+              if (pt.portfolioPct < minPct) minPct = pt.portfolioPct;
+              if (pt.benchmarkPct < minPct) minPct = pt.benchmarkPct;
+              if (pt.portfolioPct > maxPct) maxPct = pt.portfolioPct;
+              if (pt.benchmarkPct > maxPct) maxPct = pt.benchmarkPct;
+            }
+            const pad = Math.max(2, (maxPct - minPct) * 0.12);
+            const lo = minPct - pad;
+            const hi = maxPct + pad;
+            const W = 680;
+            const H = 156;
+            const padL = 44;
+            const padR = 12;
+            const padT = 10;
+            const padB = 18;
+            const benchPoints = benchComp.points;
+            const toY = (v: number) => padT + ((hi - v) / Math.max(1, hi - lo)) * (H - padT - padB);
+            const toPts = (pick: (p: (typeof benchPoints)[number]) => number) =>
+              benchPoints
+                .map((p, i) => {
+                  const x = padL + (i / Math.max(1, benchPoints.length - 1)) * (W - padL - padR);
+                  return `${x.toFixed(1)},${toY(pick(p)).toFixed(1)}`;
+                })
+                .join(' ');
+            const zeroY = toY(0);
+
+            return (
+              <div className="th-surface rounded-2xl border p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="th-text flex items-center gap-2 text-sm font-bold">
+                      <span>自選組合近 1 年淨值 vs. 台股大盤</span>
+                      <span className="th-text-muted font-mono text-[0.75rem] font-normal">
+                        ({benchComp.stockCount} 檔・{benchComp.startDate} ~ {benchComp.endDate})
+                      </span>
+                    </div>
+                  </div>
+                  {hasHoldings && (
+                    <div className="th-subtle inline-flex rounded-lg border p-0.5 text-[0.75rem]">
+                      <button
+                        type="button"
+                        onClick={() => setPortfolioMode('equal')}
+                        className={`rounded-md px-2.5 py-0.5 font-medium transition ${
+                          effectiveMode === 'equal' ? 'th-accent-btn' : 'th-text-sub'
+                        }`}
+                      >
+                        全部自選（等權）
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPortfolioMode('holdings')}
+                        className={`rounded-md px-2.5 py-0.5 font-medium transition ${
+                          effectiveMode === 'holdings' ? 'th-accent-btn' : 'th-text-sub'
+                        }`}
+                      >
+                        現行持股（加權）
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="th-subtle rounded-xl border px-3 py-2 text-center">
+                    <div className="th-text-muted text-[0.6875rem]">組合 1 年報酬</div>
+                    <div
+                      className={`mt-0.5 font-mono text-sm font-bold ${
+                        benchComp.portfolioReturnPct >= 0 ? sem.posText : sem.negText
+                      }`}
+                    >
+                      {benchComp.portfolioReturnPct >= 0 ? '+' : ''}
+                      {benchComp.portfolioReturnPct}%
+                    </div>
+                  </div>
+                  <div className="th-subtle rounded-xl border px-3 py-2 text-center">
+                    <div className="th-text-muted text-[0.6875rem]">加權大盤報酬</div>
+                    <div className="th-text mt-0.5 font-mono text-sm font-bold">
+                      {benchComp.benchmarkReturnPct >= 0 ? '+' : ''}
+                      {benchComp.benchmarkReturnPct}%
+                    </div>
+                  </div>
+                  <div className="th-subtle rounded-xl border px-3 py-2 text-center">
+                    <div className="th-text-muted text-[0.6875rem]">超額報酬 (Alpha)</div>
+                    <div
+                      className={`mt-0.5 font-mono text-sm font-bold ${
+                        benchComp.alphaPct >= 0 ? sem.posText : sem.negText
+                      }`}
+                    >
+                      {benchComp.alphaPct >= 0 ? '+' : ''}
+                      {benchComp.alphaPct}%
+                    </div>
+                  </div>
+                  <div className="th-subtle rounded-xl border px-3 py-2 text-center">
+                    <div className="th-text-muted text-[0.6875rem]">組合最大回撤</div>
+                    <div className="mt-0.5 font-mono text-sm font-bold text-amber-400">
+                      -{benchComp.maxDrawdownPct}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 w-full overflow-hidden">
+                  <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full sm:h-40">
+                    <line
+                      x1={padL}
+                      y1={zeroY}
+                      x2={W - padR}
+                      y2={zeroY}
+                      stroke="currentColor"
+                      strokeOpacity="0.25"
+                      strokeDasharray="4 4"
+                    />
+                    <text x={padL - 6} y={zeroY + 3} textAnchor="end" fill="currentColor" opacity="0.55" fontSize="10">
+                      0%
+                    </text>
+                    <text x={padL - 6} y={padT + 8} textAnchor="end" fill="currentColor" opacity="0.55" fontSize="10">
+                      {hi >= 0 ? `+${hi.toFixed(0)}%` : `${hi.toFixed(0)}%`}
+                    </text>
+                    <text x={padL - 6} y={H - padB} textAnchor="end" fill="currentColor" opacity="0.55" fontSize="10">
+                      {lo >= 0 ? `+${lo.toFixed(0)}%` : `${lo.toFixed(0)}%`}
+                    </text>
+                    <polyline
+                      fill="none"
+                      stroke="#94a3b8"
+                      strokeWidth="1.6"
+                      strokeDasharray="4 3"
+                      points={toPts((p) => p.benchmarkPct)}
+                    />
+                    <polyline
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={toPts((p) => p.portfolioPct)}
+                    />
+                  </svg>
+                  <div className="mt-1 flex items-center justify-end gap-4 text-[0.6875rem]">
+                    <span className="inline-flex items-center gap-1.5 text-amber-400">
+                      <span className="inline-block h-0.5 w-4 bg-amber-400" /> 我的組合
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-slate-400">
+                      <span className="inline-block h-0.5 w-4 border-t border-dashed border-slate-400" /> 台股加權指數
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {journalSummary && (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div className="th-surface rounded-2xl border p-3.5 text-center shadow-sm">
