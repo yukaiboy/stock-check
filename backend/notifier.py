@@ -21,6 +21,7 @@ def format_daily_report(
     picks: list[dict[str, Any]],
     app_url: str = "",
     market_regime: dict[str, Any] | None = None,
+    bearish_alerts: list[dict[str, Any]] | None = None,
 ) -> str:
     """將每日選股、大盤濾網狀態與多週期三屏共振整理成易讀的推播戰報。"""
     market_label = "台股 (TW)" if market == "TW" else "美股 (US)"
@@ -58,6 +59,32 @@ def format_daily_report(
             lines.append(
                 f"{idx}. {item['symbol']} {item['name']}{mtf_badge}｜收 {item['close']} ({pct_str})\n"
                 f"   評分 {score} {signal}｜{summary}"
+            )
+
+    # 大盤逆風警戒時，附帶今日弱勢破線／高位派發警戒 Top 3
+    is_headwind = bool(
+        market_regime
+        and (
+            market_regime.get("tw_below_ma20")
+            or (
+                isinstance(market_regime.get("vix_close"), (int, float))
+                and market_regime["vix_close"] > 25
+            )
+        )
+    )
+    if is_headwind and bearish_alerts:
+        lines.append("")
+        lines.append("🟢 逆風弱勢／派發警戒 Top 3（留意風險或避險空方）")
+        for idx, item in enumerate(bearish_alerts[:3], start=1):
+            pct = item.get("pct_1d")
+            pct_str = f"{pct:+.2f}%" if pct is not None else "N/A"
+            reason = (
+                "高位派發"
+                if item.get("chip_stage") == "distribution"
+                else "空頭破線"
+            )
+            lines.append(
+                f"• {idx}. {item['symbol']} {item['name']}｜收 {item['close']} ({pct_str})｜{reason}"
             )
 
     if app_url:
@@ -115,13 +142,19 @@ def notify_all(
     picks: list[dict[str, Any]],
     app_url: str = "",
     market_regime: dict[str, Any] | None = None,
+    bearish_alerts: list[dict[str, Any]] | None = None,
 ) -> None:
     """依環境變數自動發送已啟用的推播管道。"""
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID) and not DISCORD_WEBHOOK_URL:
         print("[Notifier] 未設定 Telegram 或 Discord 環境變數，略過推播。")
         return
     message = format_daily_report(
-        market, updated_at, picks, app_url=app_url, market_regime=market_regime
+        market,
+        updated_at,
+        picks,
+        app_url=app_url,
+        market_regime=market_regime,
+        bearish_alerts=bearish_alerts,
     )
     send_telegram(message)
     send_discord(message)

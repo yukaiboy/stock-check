@@ -337,7 +337,30 @@ def main() -> None:
         market_updated[mkt] = now_str
 
         if args.notify:
-            notify_all(mkt, now_str, picks, app_url=app_url, market_regime=market_regime)
+            bearish_alerts = sorted(
+                [
+                    s
+                    for s in snapshots
+                    if s.get("volume", 0) >= 300_000
+                    and (
+                        s.get("chip_stage") == "distribution"
+                        or s.get("ma_alignment") == "bearish"
+                    )
+                ],
+                key=lambda x: (
+                    1 if x.get("chip_stage") == "distribution" else 0,
+                    -(x.get("pct_1d") or 0),
+                ),
+                reverse=True,
+            )[:3]
+            notify_all(
+                mkt,
+                now_str,
+                picks,
+                app_url=app_url,
+                market_regime=market_regime,
+                bearish_alerts=bearish_alerts,
+            )
 
     all_screener = sorted(
         screener_by_key.values(),

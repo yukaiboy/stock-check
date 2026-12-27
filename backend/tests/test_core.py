@@ -159,11 +159,22 @@ class TestStockCheckBackend(unittest.TestCase):
             "2026-12-26 15:30:00",
             tw_picks,
             market_regime={"tw_below_ma20": True, "vix_close": 27.4},
+            bearish_alerts=[
+                {
+                    "symbol": "2603",
+                    "name": "長榮",
+                    "close": 180.0,
+                    "pct_1d": -4.2,
+                    "chip_stage": "distribution",
+                }
+            ],
         )
         self.assertIn("大盤逆風警戒", msg)
         self.assertIn("VIX 27.4", msg)
         self.assertIn("[三屏共振]", msg)
         self.assertIn("🔴", msg)
+        self.assertIn("逆風弱勢／派發警戒", msg)
+        self.assertIn("2603 長榮", msg)
 
     def test_validate_data_dir_gate_blocks_abnormal_counts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
