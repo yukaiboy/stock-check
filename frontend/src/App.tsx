@@ -133,6 +133,9 @@ export default function App() {
   const [activeGroupId, setActiveGroupId] = useState<string>('ALL');
   const [addingGroup, setAddingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchSelectedKeys, setBatchSelectedKeys] = useState<string[]>([]);
+  const [batchTargetGroupId, setBatchTargetGroupId] = useState<string>('');
   const [userData, setUserData] = useState<LocalUserData>(() => loadUserData());
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [indicesExpanded, setIndicesExpanded] = useState(true);
@@ -698,6 +701,42 @@ export default function App() {
     }));
   };
 
+  const toggleBatchSelect = (key: string) => {
+    setBatchSelectedKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleBatchAddToGroup = () => {
+    const targetId = batchTargetGroupId || userData.watchlistGroups[0]?.id;
+    if (!targetId || batchSelectedKeys.length === 0) return;
+    setUserData((prev) => ({
+      ...prev,
+      watchlistGroups: prev.watchlistGroups.map((g) => {
+        if (g.id !== targetId) return g;
+        const merged = Array.from(new Set([...g.keys, ...batchSelectedKeys]));
+        return { ...g, keys: merged };
+      }),
+    }));
+    setBatchSelectedKeys([]);
+    setBatchMode(false);
+  };
+
+  const handleBatchRemoveWatchlist = () => {
+    if (batchSelectedKeys.length === 0) return;
+    const toRemove = new Set(batchSelectedKeys);
+    setUserData((prev) => ({
+      ...prev,
+      watchlist: prev.watchlist.filter((k) => !toRemove.has(k)),
+      watchlistGroups: prev.watchlistGroups.map((g) => ({
+        ...g,
+        keys: g.keys.filter((k) => !toRemove.has(k)),
+      })),
+    }));
+    setBatchSelectedKeys([]);
+    setBatchMode(false);
+  };
+
   const toggleCompareStock = (s: StockSnapshot) => {
     const key = stockKey(s);
     setCompareKeys((prev) => {
@@ -839,13 +878,21 @@ export default function App() {
         note={note}
         isCompared={compareKeys.includes(key)}
         onToggleCompare={() => toggleCompareStock(s)}
-        sortable={sortable}
+        batchMode={sortable && batchMode}
+        batchSelected={sortable && batchMode && batchSelectedKeys.includes(key)}
+        sortable={sortable && !batchMode}
         index={options?.index}
         total={options?.total}
-        isDragging={sortable && draggedKey === key}
-        isDragOver={sortable && dragOverKey === key && draggedKey !== key}
+        isDragging={sortable && !batchMode && draggedKey === key}
+        isDragOver={sortable && !batchMode && dragOverKey === key && draggedKey !== key}
         formatPctClass={formatPctClass}
-        onOpen={() => openStockModal(s, options?.contextList || [s])}
+        onOpen={() => {
+          if (sortable && batchMode) {
+            toggleBatchSelect(key);
+          } else {
+            openStockModal(s, options?.contextList || [s]);
+          }
+        }}
         onToggleWatch={() => toggleWatch(s)}
         onMove={sortable ? (dir) => moveWatchlistItem(key, dir) : undefined}
         onDragStart={(e) => {
@@ -1426,24 +1473,39 @@ export default function App() {
                     </button>
                   )}
                   {watchedStocks.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleCopyWatchlistReport}
-                      className="th-surface th-text-sub inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:opacity-85"
-                      title="一鍵複製今日自選盤後戰報（可貼至 LINE 記事本或 Notion）"
-                    >
-                      {reportCopied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span className="text-emerald-400">已複製</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>複製戰報</span>
-                        </>
-                      )}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBatchMode((v) => !v);
+                          setBatchSelectedKeys([]);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+                          batchMode ? 'th-accent-btn border-transparent' : 'th-surface th-text-sub hover:opacity-85'
+                        }`}
+                        title="批次勾選多檔自選股，一鍵歸類群組或批次移除"
+                      >
+                        {batchMode ? '完成批次' : '批次管理'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyWatchlistReport}
+                        className="th-surface th-text-sub inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:opacity-85"
+                        title="一鍵複製今日自選盤後戰報（可貼至 LINE 記事本或 Notion）"
+                      >
+                        {reportCopied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            <span className="text-emerald-400">已複製</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>複製戰報</span>
+                          </>
+                        )}
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -1455,6 +1517,67 @@ export default function App() {
                   {renderViewToggle()}
                 </div>
               </div>
+
+              {/* 批次管理操作條（僅於批次管理模式開啟時出現） */}
+              {batchMode && watchedStocks.length > 0 && (
+                <div className="th-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--accent)]/50 px-3.5 py-2.5 text-xs shadow-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="th-text font-semibold">
+                      已選 <strong className="font-mono text-[var(--accent)]">{batchSelectedKeys.length}</strong> 檔
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBatchSelectedKeys(displayedWatchedStocks.map((s) => stockKey(s)))
+                      }
+                      className="th-subtle th-text-sub rounded-lg border px-2 py-1 text-[0.75rem]"
+                    >
+                      全選目前 ({displayedWatchedStocks.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBatchSelectedKeys([])}
+                      className="th-subtle th-text-muted rounded-lg border px-2 py-1 text-[0.75rem]"
+                    >
+                      清空
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {userData.watchlistGroups.length > 0 && (
+                      <>
+                        <select
+                          value={batchTargetGroupId || userData.watchlistGroups[0]?.id || ''}
+                          onChange={(e) => setBatchTargetGroupId(e.target.value)}
+                          className="th-input rounded-lg border px-2 py-1 text-xs"
+                        >
+                          {userData.watchlistGroups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              群組：{g.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={batchSelectedKeys.length === 0}
+                          onClick={handleBatchAddToGroup}
+                          className="th-accent-btn rounded-lg px-2.5 py-1 text-xs font-semibold disabled:opacity-40"
+                        >
+                          加入群組
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={batchSelectedKeys.length === 0}
+                      onClick={handleBatchRemoveWatchlist}
+                      className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-400 disabled:opacity-40"
+                    >
+                      批次移出
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* 自選股標籤式分類群組膠囊列 */}
               {watchedStocks.length > 0 && (

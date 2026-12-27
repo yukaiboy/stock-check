@@ -198,6 +198,30 @@ class TestStockCheckBackend(unittest.TestCase):
             self.assertEqual(ok["tw_stocks"], 1600)
             self.assertEqual(ok["indices_count"], 6)
 
+    def test_extreme_edge_cases_short_kline_and_zero_volume(self) -> None:
+        # 1. 新上市僅 5 日 K 線不應崩潰
+        short_df = _make_trend_df(days=5, start_price=50.0, daily_drift=0.01)
+        ind_short = compute_indicators(short_df)
+        self.assertEqual(len(ind_short), 5)
+        mtf_short = compute_multi_timeframe_signals(ind_short)
+        self.assertIn("mtf_score", mtf_short)
+        metrics_short, profile_short = compute_dynamic_chip(ind_short)
+        self.assertIsInstance(metrics_short, dict)
+        self.assertIsInstance(profile_short, list)
+
+        # 2. 成交量全為 0 之極端異常資料不應出現除零錯誤
+        zero_vol_df = _make_trend_df(days=40, start_price=30.0, daily_drift=0.0)
+        zero_vol_df["volume"] = 0
+        ind_zero = compute_indicators(zero_vol_df)
+        snap_zero = extract_latest_snapshot("9999", "測試零量", "TW", "其他", ind_zero)
+        self.assertIsNotNone(snap_zero)
+        assert snap_zero is not None
+        matched, score = evaluate_stock_strategies(snap_zero)
+        self.assertEqual(matched, [])
+        self.assertEqual(score, 10)
+        metrics_zero, _ = compute_dynamic_chip(ind_zero)
+        self.assertIsInstance(metrics_zero, dict)
+
 
 if __name__ == "__main__":
     unittest.main()

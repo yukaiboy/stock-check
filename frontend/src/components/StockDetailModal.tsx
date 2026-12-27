@@ -642,13 +642,20 @@ export function StockDetailModal({
                 })}
               </div>
 
-              {/* 位階體檢列（距 20日/60日高點回檔幅度 ＋ 月線/季線乖離 %） */}
+              {/* 位階體檢 ＋ 支撐／壓力距離速覽列 */}
               {(() => {
                 const pos = computePricePositionMetrics(snap);
+                const sup = activeAnalysis?.support_price ?? snap.ma20 ?? null;
+                const res = activeAnalysis?.resistance_price ?? snap.high20 ?? null;
+                const supDist =
+                  sup && snap.close > 0 ? Number((((sup - snap.close) / snap.close) * 100).toFixed(1)) : null;
+                const resDist =
+                  res && snap.close > 0 ? Number((((res - snap.close) / snap.close) * 100).toFixed(1)) : null;
+
                 const items = [
                   {
                     label: '距 20 日高點',
-                    val: pos.distHigh20Pct,
+                    text: pos.distHigh20Pct != null ? `${pos.distHigh20Pct > 0 ? '+' : ''}${pos.distHigh20Pct}%` : '-',
                     tone:
                       pos.distHigh20Pct == null
                         ? 'neutral'
@@ -660,7 +667,7 @@ export function StockDetailModal({
                   },
                   {
                     label: '距 60 日高點',
-                    val: pos.distHigh60Pct,
+                    text: pos.distHigh60Pct != null ? `${pos.distHigh60Pct > 0 ? '+' : ''}${pos.distHigh60Pct}%` : '-',
                     tone:
                       pos.distHigh60Pct == null
                         ? 'neutral'
@@ -671,8 +678,8 @@ export function StockDetailModal({
                             : 'warn',
                   },
                   {
-                    label: '月線 (MA20) 乖離',
-                    val: pos.biasMa20Pct,
+                    label: '月線乖離 (MA20)',
+                    text: pos.biasMa20Pct != null ? `${pos.biasMa20Pct > 0 ? '+' : ''}${pos.biasMa20Pct}%` : '-',
                     tone:
                       pos.biasMa20Pct == null
                         ? 'neutral'
@@ -685,8 +692,8 @@ export function StockDetailModal({
                               : 'neutral',
                   },
                   {
-                    label: '季線 (MA60) 乖離',
-                    val: pos.biasMa60Pct,
+                    label: '季線乖離 (MA60)',
+                    text: pos.biasMa60Pct != null ? `${pos.biasMa60Pct > 0 ? '+' : ''}${pos.biasMa60Pct}%` : '-',
                     tone:
                       pos.biasMa60Pct == null
                         ? 'neutral'
@@ -698,16 +705,46 @@ export function StockDetailModal({
                               ? 'bad'
                               : 'neutral',
                   },
+                  {
+                    label: '支撐防守距離',
+                    text:
+                      sup != null && supDist != null
+                        ? `${sup} (${supDist > 0 ? '+' : ''}${supDist}%)`
+                        : '-',
+                    tone:
+                      supDist == null
+                        ? 'neutral'
+                        : supDist >= -5 && supDist <= 0
+                          ? 'good'
+                          : supDist > 0
+                            ? 'bad'
+                            : 'warn',
+                  },
+                  {
+                    label: '上方壓力空間',
+                    text:
+                      res != null && resDist != null
+                        ? `${res} (${resDist > 0 ? '+' : ''}${resDist}%)`
+                        : '-',
+                    tone:
+                      resDist == null
+                        ? 'neutral'
+                        : resDist >= 8
+                          ? 'good'
+                          : resDist <= 2
+                            ? 'warn'
+                            : 'neutral',
+                  },
                 ] as const;
                 return (
-                  <div className="th-subtle grid grid-cols-2 gap-2 rounded-xl border p-2.5 sm:grid-cols-4">
+                  <div className="th-subtle grid grid-cols-2 gap-2 rounded-xl border p-2.5 sm:grid-cols-3 lg:grid-cols-6">
                     {items.map((it) => {
                       const tc = toneClasses(it.tone, sem);
                       return (
                         <div key={it.label} className="text-center">
                           <div className="th-text-muted text-[0.6875rem]">{it.label}</div>
                           <div className={`mt-0.5 font-mono text-xs font-bold ${tc.val}`}>
-                            {it.val != null ? `${it.val > 0 ? '+' : ''}${it.val}%` : '-'}
+                            {it.text}
                           </div>
                         </div>
                       );

@@ -20,6 +20,7 @@ import {
   buildNormalizedReturnSeries,
   buildTradeJournalCsv,
   calcPositionPnl,
+  computeCorrelationMatrix,
   computeMarketBreadth,
   computePortfolioVsBenchmark,
   computePricePositionMetrics,
@@ -609,5 +610,19 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(comp!.points).toHaveLength(30);
     expect(comp!.alphaPct).toBeCloseTo(comp!.portfolioReturnPct - comp!.benchmarkReturnPct, 2);
     expect(comp!.maxDrawdownPct).toBeGreaterThanOrEqual(0);
+
+    // 同向走勢應接近 +1.0，反向走勢應接近 -1.0
+    const barsInv = barsA.map((b, idx) => ({
+      ...b,
+      close: idx === 0 ? 100 : Number((200 - b.close).toFixed(2)),
+    }));
+    const corr = computeCorrelationMatrix(
+      { TW_2330: barsA, TW_2454: barsA, TW_00632R: barsInv },
+      ['TW_2330', 'TW_2454', 'TW_00632R'],
+      30
+    );
+    expect(corr[0][0]).toBe(1);
+    expect(corr[0][1]).toBeGreaterThan(0.95);
+    expect(corr[0][2]).toBeLessThan(-0.9);
   });
 });

@@ -73,6 +73,8 @@ interface StockCardProps {
   note?: string;
   isCompared?: boolean;
   onToggleCompare?: () => void;
+  batchMode?: boolean;
+  batchSelected?: boolean;
   sortable?: boolean;
   index?: number;
   total?: number;
@@ -107,6 +109,8 @@ export function StockCard({
   note,
   isCompared = false,
   onToggleCompare,
+  batchMode = false,
+  batchSelected = false,
   sortable = false,
   index,
   total,
@@ -135,12 +139,27 @@ export function StockCard({
       onClick={onOpen}
       className={`th-surface th-surface-hover group flex h-full min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-150 sm:p-4 ${
         isDragging ? 'scale-[0.98] opacity-50' : ''
-      } ${isDragOver ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent' : ''}`}
+      } ${
+        isDragOver || batchSelected
+          ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
+          : ''
+      }`}
     >
       <div className="flex min-w-0 items-start justify-between gap-2">
         <div className="min-w-0 flex-1 overflow-hidden">
           <div className="flex items-center gap-1.5">
-            {sortable && (
+            {batchMode && (
+              <span
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.625rem] font-bold ${
+                  batchSelected
+                    ? 'th-accent-btn border-transparent'
+                    : 'th-subtle th-border text-transparent'
+                }`}
+              >
+                ✓
+              </span>
+            )}
+            {sortable && !batchMode && (
               <span
                 className="th-text-muted -ml-1 cursor-grab p-0.5 active:cursor-grabbing"
                 title="拖拉排序"

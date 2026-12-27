@@ -808,3 +808,65 @@ export function computePortfolioVsBenchmark(
     endDate: last.date,
   };
 }
+
+/**
+ * 計算多檔個股最近 N 個交易日之「日報酬率皮爾森相關係數矩陣」(-1.00 ~ +1.00)。
+ * 對角線為 1；共同有效日報酬筆數不足 5 筆時回傳 null。
+ */
+export function computeCorrelationMatrix(
+  klineByKey: Record<string, KlinePoint[]>,
+  keys: string[],
+  days = 60
+): Array<Array<number | null>> {
+  const dailyRetByKey = new Map<string, Map<string, number>>();
+  for (const key of keys) {
+    const raw = klineByKey[key];
+    const map = new Map<string, number>();
+    if (raw && raw.length >= 2) {
+      const slice = raw.slice(-Math.max(2, days + 1));
+      for (let i = 1; i < slice.length; i += 1) {
+        const prev = slice[i - 1].close;
+        const cur = slice[i].close;
+        if (prev > 0 && cur > 0) {
+          map.set(slice[i].date, (cur - prev) / prev);
+        }
+      }
+    }
+    dailyRetByKey.set(key, map);
+  }
+
+  return keys.map((ki, i) =>
+    keys.map((kj, j) => {
+      if (i === j) return 1;
+      const mi = dailyRetByKey.get(ki);
+      const mj = dailyRetByKey.get(kj);
+      if (!mi || !mj) return null;
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const [dt, ri] of mi.entries()) {
+        const rj = mj.get(dt);
+        if (rj !== undefined) {
+          xs.push(ri);
+          ys.push(rj);
+        }
+      }
+      if (xs.length < 5) return null;
+      const n = xs.length;
+      const meanX = xs.reduce((a, b) => a + b, 0) / n;
+      const meanY = ys.reduce((a, b) => a + b, 0) / n;
+      let cov = 0;
+      let varX = 0;
+      let varY = 0;
+      for (let k = 0; k < n; k += 1) {
+        const dx = xs[k] - meanX;
+        const dy = ys[k] - meanY;
+        cov += dx * dy;
+        varX += dx * dx;
+        varY += dy * dy;
+      }
+      if (varX <= 1e-12 || varY <= 1e-12) return null;
+      const corr = cov / Math.sqrt(varX * varY);
+      return Number(Math.max(-1, Math.min(1, corr)).toFixed(2));
+    })
+  );
+}

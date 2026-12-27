@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Scale, Star, Trash2, X } from 'lucide-react';
 import type { KlinePoint, StockDetailData, StockSnapshot } from '../types';
 import { getSemanticColors } from '../utils/colorScheme';
-import { buildNormalizedReturnSeries } from '../utils/marketAnalytics';
+import {
+  buildNormalizedReturnSeries,
+  computeCorrelationMatrix,
+} from '../utils/marketAnalytics';
 
 const LINE_COLORS = ['#f59e0b', '#38bdf8', '#f43f5e', '#10b981'];
 
@@ -75,6 +78,16 @@ export function StockCompareModal({
   const normalizedSeries = useMemo(
     () =>
       buildNormalizedReturnSeries(
+        klineByKey,
+        stocks.map((s) => `${s.market}_${s.symbol}`),
+        chartDays
+      ),
+    [klineByKey, stocks, chartDays]
+  );
+
+  const corrMatrix = useMemo(
+    () =>
+      computeCorrelationMatrix(
         klineByKey,
         stocks.map((s) => `${s.market}_${s.symbol}`),
         chartDays
@@ -444,6 +457,76 @@ export function StockCompareModal({
             ) : (
               <div className="th-text-muted py-6 text-center text-xs">
                 暫無足夠 K 線資料可供疊圖比較。
+              </div>
+            )}
+
+            {/* 走勢相關係數迷你矩陣（檢視同向連動風險與分散效果） */}
+            {normalizedSeries.length >= 2 && (
+              <div className="th-border mt-3 border-t pt-2.5">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem]">
+                  <span className="th-text font-semibold">
+                    近 {chartDays} 日走勢相關係數矩陣（Correlation）
+                  </span>
+                  <span className="th-text-muted">
+                    <span className="text-amber-400">≥0.75 高度連動</span> ·{' '}
+                    <span className="text-emerald-400">≤0.20 良好分散</span>
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[300px] border-collapse text-center font-mono text-[0.6875rem]">
+                    <thead>
+                      <tr>
+                        <th className="th-text-muted px-2 py-1 text-left">標的</th>
+                        {stocks.map((s) => (
+                          <th key={s.symbol} className="th-text-sub px-2 py-1">
+                            {s.symbol}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stocks.map((rowStock, i) => (
+                        <tr key={rowStock.symbol} className="th-border border-t">
+                          <td className="th-text px-2 py-1 text-left font-semibold">
+                            {rowStock.symbol}
+                          </td>
+                          {stocks.map((colStock, j) => {
+                            const val = corrMatrix[i]?.[j] ?? null;
+                            const isDiag = i === j;
+                            const cls = isDiag
+                              ? 'th-text-muted opacity-40'
+                              : val == null
+                                ? 'th-text-muted'
+                                : val >= 0.75
+                                  ? 'bg-amber-500/15 font-bold text-amber-400'
+                                  : val <= 0.2
+                                    ? 'bg-emerald-500/15 font-bold text-emerald-400'
+                                    : 'th-text-sub';
+                            return (
+                              <td
+                                key={colStock.symbol}
+                                className={`px-2 py-1 ${cls}`}
+                                title={
+                                  isDiag
+                                    ? '自身相關'
+                                    : val == null
+                                      ? '重疊交易日不足'
+                                      : val >= 0.75
+                                        ? `${rowStock.symbol} 與 ${colStock.symbol} 高度同向連動（${val}），分散風險效果較低`
+                                        : val <= 0.2
+                                          ? `${rowStock.symbol} 與 ${colStock.symbol} 低相關／互補（${val}），具分散避險效果`
+                                          : `${rowStock.symbol} 與 ${colStock.symbol} 中度相關（${val}）`
+                                }
+                              >
+                                {isDiag ? '1.00' : val != null ? val.toFixed(2) : '-'}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
