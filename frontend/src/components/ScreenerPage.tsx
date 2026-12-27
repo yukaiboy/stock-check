@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { MetaInfo, SavedScreenerPreset, ScreenerFilters, StockSnapshot } from '../types';
 
@@ -41,6 +41,11 @@ export function ScreenerPage({
 }: ScreenerPageProps) {
   const [savingPreset, setSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const [visibleCount, setVisibleCount] = useState(60);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [filters, filteredScreener.length]);
 
   const handleSave = () => {
     const name = newPresetName.trim();
@@ -50,7 +55,8 @@ export function ScreenerPage({
     setSavingPreset(false);
   };
 
-  const top60 = filteredScreener.slice(0, 60);
+  const visibleList = filteredScreener.slice(0, visibleCount);
+  const remaining = Math.max(0, filteredScreener.length - visibleList.length);
 
   return (
     <section className="space-y-4">
@@ -324,16 +330,28 @@ export function ScreenerPage({
 
       <div className="flex items-center justify-between text-xs">
         <span className="th-text-sub">
-          符合條件：<strong className="th-text font-mono">{filteredScreener.length}</strong> 檔（顯示前 60 筆）
+          符合條件：<strong className="th-text font-mono">{filteredScreener.length}</strong> 檔（目前顯示 {visibleList.length} 筆）
         </span>
         {renderViewToggle()}
       </div>
 
       {viewMode === 'table' ? (
-        renderStockTable(top60)
+        renderStockTable(visibleList)
       ) : (
         <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-          {top60.map((s) => renderStockCard(s, { contextList: top60 }))}
+          {visibleList.map((s) => renderStockCard(s, { contextList: visibleList }))}
+        </div>
+      )}
+
+      {remaining > 0 && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => c + 60)}
+            className="th-surface th-text-sub rounded-xl border px-5 py-2 text-xs font-semibold transition hover:opacity-85"
+          >
+            載入更多（+60 筆・剩餘 {remaining} 檔）
+          </button>
         </div>
       )}
     </section>

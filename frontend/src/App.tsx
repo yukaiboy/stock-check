@@ -6,6 +6,7 @@ import {
   BarChart3,
   Check,
   Copy,
+  Download,
   Filter,
   Flame,
   LayoutGrid,
@@ -48,10 +49,10 @@ import {
 } from './utils/analystEval';
 import { InfoTooltip } from './components/InfoTooltip';
 import { MacroIndicesPanel, type MacroPanelTab } from './components/MacroIndicesPanel';
-import { ScreenerPage } from './components/ScreenerPage';
 import { StockCard } from './components/StockCard';
 import { StockTable } from './components/StockTable';
 import {
+  buildWatchlistCsv,
   calcPositionPnl,
   evaluatePriceAlert,
   formatWatchlistTextReport,
@@ -59,6 +60,9 @@ import {
 } from './utils/marketAnalytics';
 
 // 懶載入大型分頁與互動視窗，讓手機首屏下載體積大幅瘦身
+const ScreenerPage = lazy(() =>
+  import('./components/ScreenerPage').then((m) => ({ default: m.ScreenerPage }))
+);
 const StockDetailModal = lazy(() =>
   import('./components/StockDetailModal').then((m) => ({ default: m.StockDetailModal }))
 );
@@ -774,6 +778,24 @@ export default function App() {
     }
   };
 
+  const handleExportWatchlistCsv = () => {
+    if (watchedStocks.length === 0) return;
+    const csv = buildWatchlistCsv({
+      stocks: displayedWatchedStocks.length > 0 ? displayedWatchedStocks : watchedStocks,
+      positions: userData.positions,
+      tradePlans: userData.tradePlans,
+      notes: userData.stockNotes,
+      marketBias: userData.marketBias,
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stock-check-watchlist-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const openStockModal = (stock: StockSnapshot, contextList: StockSnapshot[]) => {
     setSelectedStockList(contextList);
     setSelectedStock(stock);
@@ -1408,23 +1430,32 @@ export default function App() {
           </section>
         )}
 
-          {/* === 頁籤 2：台股全市場動態篩選器 === */}
+          {/* === 頁籤 2：台股全市場動態篩選器（懶載入） === */}
           {tab === 'screener' && (
-            <ScreenerPage
-              filters={filters}
-              initialFilters={INITIAL_FILTERS}
-              meta={meta}
-              isShortMode={isShortMode}
-              savedPresets={userData.savedScreenerPresets}
-              filteredScreener={filteredScreener}
-              viewMode={userData.viewMode}
-              onChangeFilters={setFilters}
-              onSavePreset={handleSaveScreenerPreset}
-              onDeletePreset={handleDeleteScreenerPreset}
-              renderViewToggle={renderViewToggle}
-              renderStockTable={(list) => renderStockTable(list)}
-              renderStockCard={(s, opts) => renderStockCard(s, opts)}
-            />
+            <Suspense
+              fallback={
+                <div className="th-surface th-text-muted flex h-48 items-center justify-center rounded-2xl border text-sm">
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-[var(--accent)]" />
+                  載入動態篩選器中...
+                </div>
+              }
+            >
+              <ScreenerPage
+                filters={filters}
+                initialFilters={INITIAL_FILTERS}
+                meta={meta}
+                isShortMode={isShortMode}
+                savedPresets={userData.savedScreenerPresets}
+                filteredScreener={filteredScreener}
+                viewMode={userData.viewMode}
+                onChangeFilters={setFilters}
+                onSavePreset={handleSaveScreenerPreset}
+                onDeletePreset={handleDeleteScreenerPreset}
+                renderViewToggle={renderViewToggle}
+                renderStockTable={(list) => renderStockTable(list)}
+                renderStockCard={(s, opts) => renderStockCard(s, opts)}
+              />
+            </Suspense>
           )}
 
           {/* === 頁籤 3：自選股 === */}
@@ -1486,6 +1517,15 @@ export default function App() {
                         title="批次勾選多檔自選股，一鍵歸類群組或批次移除"
                       >
                         {batchMode ? '完成批次' : '批次管理'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportWatchlistCsv}
+                        className="th-surface th-text-sub inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:opacity-85"
+                        title="匯出目前自選股與持股損益為 Excel 友善 CSV（含 UTF-8 BOM）"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>匯出 CSV</span>
                       </button>
                       <button
                         type="button"

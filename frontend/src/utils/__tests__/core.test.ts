@@ -19,6 +19,7 @@ import { calcRiskRewardStats, deriveSmartPlanLevels, isInverseEtfSymbol } from '
 import {
   buildNormalizedReturnSeries,
   buildTradeJournalCsv,
+  buildWatchlistCsv,
   calcPositionPnl,
   computeCorrelationMatrix,
   computeMarketBreadth,
@@ -624,5 +625,17 @@ describe('族群輪動、觸價紀律警示與跨裝置同步碼 (marketAnalytic
     expect(corr[0][0]).toBe(1);
     expect(corr[0][1]).toBeGreaterThan(0.95);
     expect(corr[0][2]).toBeLessThan(-0.9);
+
+    const wlCsv = buildWatchlistCsv({
+      stocks: [makeSnapshot({ market: 'TW', symbol: '2330', name: '台積電', close: 1000 })],
+      positions: { TW_2330: { shares: '1000', avgCost: '900', direction: 'long' } },
+      tradePlans: {},
+      notes: { TW_2330: '核心, 長抱' },
+      marketBias: 'long',
+    });
+    expect(wlCsv.startsWith('\uFEFF')).toBe(true);
+    expect(wlCsv).toContain('2330');
+    expect(wlCsv).toContain('100000');
+    expect(wlCsv).toContain('"核心, 長抱"');
   });
 });

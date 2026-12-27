@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Calculator,
@@ -96,6 +96,7 @@ export function StockDetailModal({
   const [liveAnalysis, setLiveAnalysis] = useState<AiAnalysis | null>(null);
   const [runningAi, setRunningAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const headerSwipeRef = useRef<{ x: number; y: number } | null>(null);
 
   // 回測狀態
   const [btStrategy, setBtStrategy] = useState<BacktestStrategyId>('ma_cross');
@@ -299,8 +300,26 @@ export function StockDetailModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-3">
       <div className="th-app th-border flex h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border shadow-2xl sm:rounded-2xl">
-        {/* 頂部固定報價列 */}
-        <div className="th-surface th-border flex items-start justify-between gap-2 border-b px-3 py-2.5 sm:items-center sm:px-4 sm:py-3">
+        {/* 頂部固定報價列（手機版支援左右滑動切換上一檔／下一檔，不與 K 線拖曳衝突） */}
+        <div
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (t) headerSwipeRef.current = { x: t.clientX, y: t.clientY };
+          }}
+          onTouchEnd={(e) => {
+            const start = headerSwipeRef.current;
+            headerSwipeRef.current = null;
+            const t = e.changedTouches[0];
+            if (!start || !t) return;
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            if (Math.abs(dx) >= 65 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              if (dx < 0 && onNavigateNext) onNavigateNext();
+              else if (dx > 0 && onNavigatePrev) onNavigatePrev();
+            }
+          }}
+          className="th-surface th-border flex items-start justify-between gap-2 border-b px-3 py-2.5 sm:items-center sm:px-4 sm:py-3"
+        >
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="th-accent-soft shrink-0 rounded border px-1.5 py-0.5 text-[0.6875rem] font-bold sm:text-[0.75rem]">

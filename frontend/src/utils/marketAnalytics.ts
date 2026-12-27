@@ -870,3 +870,58 @@ export function computeCorrelationMatrix(
     })
   );
 }
+
+/**
+ * 產生 Excel 友善的自選股清單 CSV（含 UTF-8 BOM，避免中文亂碼），
+ * 包含收盤價、漲跌、綜合評分、持股損益、觸價提醒與個人筆記。
+ */
+export function buildWatchlistCsv(params: {
+  stocks: StockSnapshot[];
+  positions: Record<string, PositionRecord>;
+  tradePlans: Record<string, TradePlan>;
+  notes: Record<string, string>;
+  marketBias: 'long' | 'short';
+}): string {
+  const { stocks, positions, tradePlans, notes, marketBias } = params;
+  const header = [
+    '市場',
+    '代號',
+    '名稱',
+    '產業',
+    '收盤價',
+    '單日漲跌(%)',
+    '20日漲跌(%)',
+    '綜合評分',
+    '持有股數',
+    '平均成本',
+    '未實現損益',
+    '報酬率(%)',
+    '觸價提醒',
+    '個人筆記',
+  ];
+  const rows = stocks.map((s) => {
+    const key = `${s.market}_${s.symbol}`;
+    const score = s.ai_analysis?.overall_score ?? s.ai_score ?? s.quant_score;
+    const pnl = calcPositionPnl(s.close, positions[key]);
+    const alert = evaluatePriceAlert(s, tradePlans[key], marketBias);
+    return [
+      s.market,
+      s.symbol,
+      s.name,
+      s.sector || '',
+      s.close,
+      s.pct_1d != null ? s.pct_1d.toFixed(2) : '',
+      s.pct_20d != null ? s.pct_20d.toFixed(2) : '',
+      score,
+      pnl ? pnl.shares : '',
+      pnl ? pnl.avgCost : '',
+      pnl ? pnl.pnlAmount : '',
+      pnl ? pnl.pnlPct : '',
+      alert ? alert.label : '',
+      (notes[key] || '').trim(),
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+  return `\uFEFF${header.join(',')}\r\n${rows.join('\r\n')}`;
+}
