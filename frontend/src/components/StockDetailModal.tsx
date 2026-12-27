@@ -93,6 +93,7 @@ export function StockDetailModal({
   const [activeTab, setActiveTab] = useState<DetailTab>('chart');
   const [detail, setDetail] = useState<StockDetailData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadSeq, setReloadSeq] = useState(0);
   const [liveAnalysis, setLiveAnalysis] = useState<AiAnalysis | null>(null);
   const [runningAi, setRunningAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export function StockDetailModal({
     return () => {
       active = false;
     };
-  }, [stock.market, stock.symbol]);
+  }, [stock.market, stock.symbol, reloadSeq]);
 
   const snap = detail?.snapshot || stock;
   const newsList = detail?.news || stock.news || [];
@@ -491,7 +492,14 @@ export function StockDetailModal({
                 />
               ) : (
                 <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-                  暫無歷史 K 線資料。
+                  <div>暫無歷史 K 線資料，或網路暫時中斷。</div>
+                  <button
+                    type="button"
+                    onClick={() => setReloadSeq((n) => n + 1)}
+                    className="th-accent-btn mt-3 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition hover:opacity-90"
+                  >
+                    重新載入 K 線
+                  </button>
                 </div>
               )}
 

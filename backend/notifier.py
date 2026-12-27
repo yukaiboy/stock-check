@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import requests
@@ -95,45 +96,57 @@ def format_daily_report(
     return "\n".join(lines)
 
 
+def _post_with_retry(
+    url: str,
+    payload: dict[str, Any],
+    channel: str,
+    max_retries: int = 2,
+    backoff_base: float = 1.0,
+) -> bool:
+    """帶輕量退避重試之 HTTP POST（避免短暫網路抖動造成漏發盤後戰報）。"""
+    for attempt in range(max_retries + 1):
+        try:
+            resp = requests.post(url, json=payload, timeout=15)
+            resp.raise_for_status()
+            print(f"[Notifier] {channel} 推播成功")
+            return True
+        except Exception as exc:
+            if attempt < max_retries:
+                wait = backoff_base * (2**attempt)
+                print(
+                    f"[Notifier] {channel} 第 {attempt + 1} 次推播失敗（{exc}），{wait:.1f}s 後重試..."
+                )
+                time.sleep(wait)
+            else:
+                print(f"[Notifier] {channel} 推播最終失敗：{exc}")
+    return False
+
+
 def send_telegram(message: str) -> bool:
-    """透過 Telegram Bot API 發送文字訊息。"""
+    """透過 Telegram Bot API 發送文字訊息（內建失敗自動重試）。"""
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return False
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-    try:
-        resp = requests.post(
-            url,
-            json={
-                "chat_id": TELEGRAM_CHAT_ID,
-                "text": message[:4000],
-                "disable_web_page_preview": True,
-            },
-            timeout=15,
-        )
-        resp.raise_for_status()
-        print("[Notifier] Telegram 推播成功")
-        return True
-    except Exception as exc:
-        print(f"[Notifier] Telegram 推播失敗：{exc}")
-        return False
+    return _post_with_retry(
+        url,
+        {
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": message[:4000],
+            "disable_web_page_preview": True,
+        },
+        channel="Telegram",
+    )
 
 
 def send_discord(message: str) -> bool:
-    """透過 Discord Webhook 發送文字訊息。"""
+    """透過 Discord Webhook 發送文字訊息（內建失敗自動重試）。"""
     if not DISCORD_WEBHOOK_URL:
         return False
-    try:
-        resp = requests.post(
-            DISCORD_WEBHOOK_URL,
-            json={"content": message[:1950]},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        print("[Notifier] Discord 推播成功")
-        return True
-    except Exception as exc:
-        print(f"[Notifier] Discord 推播失敗：{exc}")
-        return False
+    return _post_with_retry(
+        DISCORD_WEBHOOK_URL,
+        {"content": message[:1950]},
+        channel="Discord",
+    )
 
 
 def notify_all(

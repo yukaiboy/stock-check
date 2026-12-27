@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
@@ -21,7 +22,7 @@ from indicators import (
     compute_multi_timeframe_signals,
     extract_latest_snapshot,
 )
-from notifier import format_daily_report
+from notifier import _post_with_retry, format_daily_report
 from screener import STRATEGIES, evaluate_stock_strategies
 from skill_runner import fallback_rule_analysis, load_skills
 from validate_data import validate_data_dir
@@ -232,6 +233,24 @@ class TestStockCheckBackend(unittest.TestCase):
         self.assertEqual(score, 10)
         metrics_zero, _ = compute_dynamic_chip(ind_zero)
         self.assertIsInstance(metrics_zero, dict)
+
+    def test_notifier_retry_recovers_after_transient_error(self) -> None:
+        ok_resp = MagicMock()
+        ok_resp.raise_for_status.return_value = None
+        with (
+            patch("notifier.requests.post", side_effect=[ConnectionError("timeout"), ok_resp]) as mock_post,
+            patch("notifier.time.sleep") as mock_sleep,
+        ):
+            result = _post_with_retry(
+                "https://example.invalid/hook",
+                {"text": "hello"},
+                channel="Test",
+                max_retries=2,
+                backoff_base=0.1,
+            )
+            self.assertTrue(result)
+            self.assertEqual(mock_post.call_count, 2)
+            mock_sleep.assert_called_once()
 
 
 if __name__ == "__main__":

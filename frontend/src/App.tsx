@@ -118,6 +118,10 @@ export default function App() {
   const [top5AddedNotice, setTop5AddedNotice] = useState<string | null>(null);
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [pwaUpdateDismissed, setPwaUpdateDismissed] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [meta, setMeta] = useState<MetaInfo | null>(null);
   const [picks, setPicks] = useState<DailyPicksData>({ TW: [], US: [] });
   const [screener, setScreener] = useState<StockSnapshot[]>([]);
@@ -835,19 +839,41 @@ export default function App() {
     applyReorderedWatchlist(keys);
   };
 
-  // 全域鍵盤快捷鍵：按 / 開啟極速查股（輸入框聚焦或詳情視窗開啟時不攔截）
+  // 全域鍵盤快捷鍵：按 / 開啟極速查股、按 ? 開啟快捷鍵說明（輸入框聚焦時不攔截）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (selectedStock || selectedIndex) return;
+      if (e.key === 'Escape' && shortcutsOpen) {
+        setShortcutsOpen(false);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === '?' && !selectedStock && !selectedIndex && !quickSearchOpen) {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+      if (e.key !== '/' || selectedStock || selectedIndex) return;
       e.preventDefault();
+      setShortcutsOpen(false);
       setQuickSearchOpen(true);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedStock, selectedIndex]);
+  }, [selectedStock, selectedIndex, quickSearchOpen, shortcutsOpen]);
+
+  // 網路離線／恢復即時偵測（PWA 捷運／電梯斷網友善提示）
+  useEffect(() => {
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => setIsOffline(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
 
   /** 精緻卡片視圖（委派獨立 StockCard 元件，自選股頁自動附帶觸價紀律警示） */
   const renderStockCard = (
@@ -1328,6 +1354,11 @@ export default function App() {
 
       {/* 主內容區 */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-5">
+        {isOffline && (
+          <div className="mb-3 flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300">
+            <span>目前處於離線狀態，畫面顯示本機快取資料；連線恢復後將自動同步。</span>
+          </div>
+        )}
         {loadError && (
           <div className="mb-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-400">
             {loadError}
@@ -1587,6 +1618,46 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* 桌面版鍵盤快捷鍵速覽卡（按 ? 呼叫） */}
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 px-4 backdrop-blur-sm"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="th-surface th-border w-full max-w-sm rounded-2xl border p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="th-text text-sm font-bold">鍵盤快捷鍵一覽</h3>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                className="th-text-muted text-xs hover:opacity-80"
+              >
+                Esc 關閉
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              {[
+                { key: '/', desc: '開啟全站極速查股彈窗' },
+                { key: '← / →', desc: '個股詳情視窗切換上一檔／下一檔' },
+                { key: '↑ / ↓ / Enter', desc: '極速查股清單選取並開啟個股' },
+                { key: 'Esc', desc: '關閉目前彈窗或搜尋視窗' },
+                { key: '?', desc: '開啟／關閉此快捷鍵速覽卡' },
+              ].map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-2">
+                  <span className="th-text-sub">{item.desc}</span>
+                  <kbd className="th-subtle th-text shrink-0 rounded-md border px-2 py-0.5 font-mono text-[0.75rem] font-semibold">
+                    {item.key}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* PWA 發現新版本底部提示膠囊（不中斷看盤，可關閉） */}
       {pwaUpdateReady && !pwaUpdateDismissed && (
