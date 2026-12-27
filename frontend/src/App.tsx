@@ -121,6 +121,17 @@ export default function App() {
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [recentStockKeys, setRecentStockKeys] = useState<string[]>(() => {
+    try {
+      const raw = sessionStorage.getItem('stock_check_recent_v1');
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 6)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [meta, setMeta] = useState<MetaInfo | null>(null);
   const [picks, setPicks] = useState<DailyPicksData>({ TW: [], US: [] });
   const [screener, setScreener] = useState<StockSnapshot[]>([]);
@@ -789,9 +800,38 @@ export default function App() {
   };
 
   const openStockModal = (stock: StockSnapshot, contextList: StockSnapshot[]) => {
+    const key = stockKey(stock);
     setSelectedStockList(contextList);
     setSelectedStock(stock);
+    setRecentStockKeys((prev) => {
+      const next = [key, ...prev.filter((k) => k !== key)].slice(0, 6);
+      try {
+        sessionStorage.setItem('stock_check_recent_v1', JSON.stringify(next));
+      } catch {
+        // 忽略隱私模式錯誤
+      }
+      return next;
+    });
   };
+
+  // URL Hash 深度連結（例如 #TW_2330）：載入完成自動開啟對應個股，關閉時清空 Hash
+  useEffect(() => {
+    if (screener.length === 0) return;
+    const rawHash = window.location.hash.replace(/^#/, '').trim().toUpperCase();
+    if (!rawHash || !rawHash.includes('_')) return;
+    const found = screener.find((s) => stockKey(s).toUpperCase() === rawHash);
+    if (found) {
+      openStockModal(found, [found]);
+    }
+  }, [screener.length]);
+
+  useEffect(() => {
+    const desired = selectedStock ? `#${stockKey(selectedStock)}` : '';
+    if (window.location.hash !== desired) {
+      const nextUrl = `${window.location.pathname}${window.location.search}${desired}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [selectedStock]);
 
   const selectedModalNav = useMemo(() => {
     if (!selectedStock || selectedStockList.length <= 1) return null;
@@ -838,7 +878,7 @@ export default function App() {
     applyReorderedWatchlist(keys);
   };
 
-  // 全域鍵盤快捷鍵：按 / 開啟極速查股、按 ? 開啟快捷鍵說明（輸入框聚焦時不攔截）
+  // 全域鍵盤快捷鍵：/ 查股、? 快捷鍵說明、1~5 切換五大分頁（輸入框聚焦時不攔截）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && shortcutsOpen) {
@@ -852,6 +892,20 @@ export default function App() {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
         return;
+      }
+      if (!selectedStock && !selectedIndex && !quickSearchOpen && !shortcutsOpen) {
+        const tabMap: Record<string, TabKey> = {
+          '1': 'picks',
+          '2': 'screener',
+          '3': 'watchlist',
+          '4': 'performance',
+          '5': 'settings',
+        };
+        if (tabMap[e.key]) {
+          e.preventDefault();
+          setTab(tabMap[e.key]);
+          return;
+        }
       }
       if (e.key !== '/' || selectedStock || selectedIndex) return;
       e.preventDefault();
@@ -1649,6 +1703,7 @@ export default function App() {
             </div>
             <div className="space-y-2 text-xs">
               {[
+                { key: '1 ~ 5', desc: '快速切換 精選 / 篩選 / 自選 / 績效 / 設定' },
                 { key: '/', desc: '開啟全站極速查股彈窗' },
                 { key: '← / →', desc: '個股詳情視窗切換上一檔／下一檔' },
                 { key: '↑ / ↓ / Enter', desc: '極速查股清單選取並開啟個股' },
@@ -1764,6 +1819,7 @@ export default function App() {
           <QuickSearchModal
             stocks={screener}
             watchlist={userData.watchlist}
+            recentKeys={recentStockKeys}
             getDisplayScore={getDisplayScore}
             formatPctClass={formatPctClass}
             onSelectStock={(s, list) => openStockModal(s, list)}

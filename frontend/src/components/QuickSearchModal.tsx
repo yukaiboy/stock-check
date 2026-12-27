@@ -5,6 +5,7 @@ import type { StockSnapshot } from '../types';
 interface QuickSearchModalProps {
   stocks: StockSnapshot[];
   watchlist: string[];
+  recentKeys?: string[];
   getDisplayScore: (s: StockSnapshot) => number;
   formatPctClass: (pct: number | null | undefined) => string;
   onSelectStock: (s: StockSnapshot, list: StockSnapshot[]) => void;
@@ -19,6 +20,7 @@ interface QuickSearchModalProps {
 export function QuickSearchModal({
   stocks,
   watchlist,
+  recentKeys = [],
   getDisplayScore,
   formatPctClass,
   onSelectStock,
@@ -28,6 +30,13 @@ export function QuickSearchModal({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const recentStocks = useMemo(() => {
+    if (recentKeys.length === 0) return [];
+    const map = new Map<string, StockSnapshot>();
+    for (const s of stocks) map.set(`${s.market}_${s.symbol}`, s);
+    return recentKeys.map((k) => map.get(k)).filter((x): x is StockSnapshot => Boolean(x));
+  }, [recentKeys, stocks]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -115,6 +124,27 @@ export function QuickSearchModal({
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto p-2">
+          {!query.trim() && recentStocks.length > 0 && (
+            <div className="mb-2 px-2">
+              <div className="th-text-muted mb-1 text-[0.6875rem]">最近瀏覽</div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentStocks.map((rs) => (
+                  <button
+                    key={`${rs.market}_${rs.symbol}`}
+                    type="button"
+                    onClick={() => {
+                      onSelectStock(rs, recentStocks);
+                      onClose();
+                    }}
+                    className="th-subtle th-text inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:border-[var(--accent)]"
+                  >
+                    <span className="font-mono font-bold">{rs.symbol}</span>
+                    <span className="th-text-sub max-w-[72px] truncate">{rs.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="th-text-muted px-2 py-1 text-[0.6875rem]">
             {query.trim()
               ? `找到 ${results.length} 筆結果（↑↓ 選擇・Enter 開啟會診）`

@@ -3,9 +3,11 @@ import {
   Bot,
   Calculator,
   CandlestickChart,
+  Check,
   ChevronLeft,
   ChevronRight,
   FileText,
+  Link2,
   Loader2,
   ShieldAlert,
   Star,
@@ -97,7 +99,19 @@ export function StockDetailModal({
   const [liveAnalysis, setLiveAnalysis] = useState<AiAnalysis | null>(null);
   const [runningAi, setRunningAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const headerSwipeRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleCopyShareLink = async () => {
+    try {
+      const shareUrl = `${window.location.origin}${window.location.pathname}#${sKey}`;
+      await navigator.clipboard.writeText(shareUrl);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 1800);
+    } catch {
+      // 忽略剪貼簿權限拒絕
+    }
+  };
 
   // 回測狀態
   const [btStrategy, setBtStrategy] = useState<BacktestStrategyId>('ma_cross');
@@ -394,6 +408,19 @@ export function StockDetailModal({
                 PK
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="th-subtle th-text-sub rounded-lg border p-2 transition hover:opacity-80"
+              title="複製個股專屬連結（貼到 LINE 點開直達此股會診）"
+              aria-label="複製個股連結"
+            >
+              {linkCopied ? (
+                <Check className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <Link2 className="h-4 w-4" />
+              )}
+            </button>
             <button
               type="button"
               onClick={onToggleWatch}
