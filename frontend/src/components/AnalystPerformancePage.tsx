@@ -39,6 +39,7 @@ interface AnalystPerformancePageProps {
   onChangeHorizon: (h: EvalHorizon) => void;
   onApplyDynamicWeights: (weights: Record<string, number>, mode: 'dynamic' | 'custom') => void;
   onSyncDynamicWeights: (weights: Record<string, number>) => void;
+  onResetDefaultWeights: () => void;
   onDeleteJournalEntry: (id: string) => void;
 }
 
@@ -50,6 +51,7 @@ export function AnalystPerformancePage({
   onChangeHorizon,
   onApplyDynamicWeights,
   onSyncDynamicWeights,
+  onResetDefaultWeights,
   onDeleteJournalEntry,
 }: AnalystPerformancePageProps) {
   const [subView, setSubView] = useState<'replay' | 'logs' | 'journal'>('replay');
@@ -304,6 +306,20 @@ export function AnalystPerformancePage({
               <Sliders className="h-3.5 w-3.5" />
               套用為手動權重
             </button>
+            {userData.weightMode !== 'default' && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetDefaultWeights();
+                  setAppliedHint('已恢復 7 位分析師出廠預設權重！');
+                  setTimeout(() => setAppliedHint(null), 2500);
+                }}
+                className="th-subtle th-text-muted inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:opacity-85"
+                title="切回系統 7 位專科預設權重（總和 100%）"
+              >
+                恢復預設權重
+              </button>
+            )}
             {subView === 'replay' && (
               <button
                 type="button"

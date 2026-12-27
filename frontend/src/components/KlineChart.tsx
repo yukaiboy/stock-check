@@ -67,6 +67,7 @@ export function KlineChart({
 
   const [paneA, setPaneA] = useState<SubPaneA>('volume');
   const [paneB, setPaneB] = useState<SubPaneB>('macd');
+  const [tallChart, setTallChart] = useState(false);
   const [hoveredBar, setHoveredBar] = useState<{ bar: KlinePoint; pct: number } | null>(null);
 
   const bars = useMemo(() => {
@@ -96,7 +97,7 @@ export function KlineChart({
     const el = containerRef.current;
     if (!el || bars.length === 0) return;
 
-    const totalHeight = paneB === 'none' ? 430 : 530;
+    const totalHeight = (paneB === 'none' ? 430 : 530) + (tallChart ? 180 : 0);
     const chartTheme = (THEMES[themeId] || THEMES.midnight).chart;
 
     const chart = createChart(el, {
@@ -502,6 +503,7 @@ export function KlineChart({
     showBacktestMarkers,
     paneA,
     paneB,
+    tallChart,
     rangePreset,
     timeframe,
   ]);
@@ -543,19 +545,31 @@ export function KlineChart({
           ))}
         </div>
 
-        <div className="th-subtle inline-flex rounded-lg border p-1 text-[0.75rem]">
-          {(['1M', '3M', '6M', '1Y', '3Y'] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRangePreset(r)}
-              className={`rounded px-2 py-0.5 font-mono transition ${
-                rangePreset === r ? 'th-accent-soft font-semibold' : 'th-text-muted'
-              }`}
-            >
-              {r}
-            </button>
-          ))}
+        <div className="flex items-center gap-1.5">
+          <div className="th-subtle inline-flex rounded-lg border p-1 text-[0.75rem]">
+            {(['1M', '3M', '6M', '1Y', '3Y'] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRangePreset(r)}
+                className={`rounded px-2 py-0.5 font-mono transition ${
+                  rangePreset === r ? 'th-accent-soft font-semibold' : 'th-text-muted'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setTallChart((v) => !v)}
+            className={`rounded-lg border px-2 py-1 text-[0.75rem] font-medium transition ${
+              tallChart ? 'th-accent-soft font-semibold' : 'th-subtle th-text-sub hover:opacity-85'
+            }`}
+            title={tallChart ? '切換回標準圖表高度' : '放大 K 線圖表高度，細節更清晰'}
+          >
+            {tallChart ? '標準' : '大圖'}
+          </button>
         </div>
       </div>
 

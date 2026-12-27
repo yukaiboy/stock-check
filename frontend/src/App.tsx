@@ -143,6 +143,7 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [filters, setFilters] = useState<ScreenerFilters>(INITIAL_FILTERS);
+  const [picksStrategyFilter, setPicksStrategyFilter] = useState<string>('ALL');
   const [selectedStock, setSelectedStock] = useState<StockSnapshot | null>(null);
   const [selectedStockList, setSelectedStockList] = useState<StockSnapshot[]>([]);
   const [watchlistHealthFilter, setWatchlistHealthFilter] =
@@ -514,6 +515,29 @@ export default function App() {
   }, [isShortMode, screener, skills, marketRegime, effectiveWeights]);
 
   const activeTwPicks = isShortMode ? shortTwPicks : weightedTwPicks;
+
+  const picksStrategyChips = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of activeTwPicks) {
+      const tags = new Set([...(s.matched_strategies || []), ...(s.ai_analysis?.tags || [])]);
+      for (const t of tags) {
+        if (!t) continue;
+        counts.set(t, (counts.get(t) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+  }, [activeTwPicks]);
+
+  const displayedTwPicks = useMemo(() => {
+    if (picksStrategyFilter === 'ALL') return activeTwPicks;
+    return activeTwPicks.filter(
+      (s) =>
+        (s.matched_strategies || []).includes(picksStrategyFilter) ||
+        (s.ai_analysis?.tags || []).includes(picksStrategyFilter)
+    );
+  }, [activeTwPicks, picksStrategyFilter]);
 
   const watchedStocks = useMemo(() => {
     const map = new Map<string, StockSnapshot>();
@@ -1487,11 +1511,46 @@ export default function App() {
               </div>
             </div>
 
+            {/* 流派策略快速過濾膠囊（點一下只看命中該流派的精選股） */}
+            {picksStrategyChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPicksStrategyFilter('ALL')}
+                  className={`rounded-full border px-2.5 py-1 font-medium transition ${
+                    picksStrategyFilter === 'ALL'
+                      ? 'th-accent-btn border-transparent'
+                      : 'th-surface th-text-sub hover:opacity-85'
+                  }`}
+                >
+                  全部 ({activeTwPicks.length})
+                </button>
+                {picksStrategyChips.map(([tag, count]) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() =>
+                      setPicksStrategyFilter((cur) => (cur === tag ? 'ALL' : tag))
+                    }
+                    className={`rounded-full border px-2.5 py-1 font-medium transition ${
+                      picksStrategyFilter === tag
+                        ? 'th-accent-btn border-transparent'
+                        : 'th-surface th-text-sub hover:opacity-85'
+                    }`}
+                  >
+                    {tag} ({count})
+                  </button>
+                ))}
+              </div>
+            )}
+
             {userData.viewMode === 'table' ? (
-              renderStockTable(activeTwPicks)
+              renderStockTable(displayedTwPicks)
             ) : (
               <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                {activeTwPicks.map((s) => renderStockCard(s, { contextList: activeTwPicks }))}
+                {displayedTwPicks.map((s) =>
+                  renderStockCard(s, { contextList: displayedTwPicks })
+                )}
               </div>
             )}
 
@@ -1612,6 +1671,13 @@ export default function App() {
                 }
                 onSyncDynamicWeights={(weights) =>
                   setUserData((prev) => ({ ...prev, dynamicWeights: weights }))
+                }
+                onResetDefaultWeights={() =>
+                  setUserData((prev) => ({
+                    ...prev,
+                    weightMode: 'default',
+                    enabledSkills: [],
+                  }))
                 }
                 onDeleteJournalEntry={(id) =>
                   setUserData((prev) => ({
