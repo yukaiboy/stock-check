@@ -1,0 +1,1 @@
+{"name":"Stock-Check 台美股 AI 選股分析","short_name":"Stock-Check","description":"零 Server、Agent Skill 驅動的台美股盤後分析與自動選股 PWA","start_url":"./","display":"standalone","background_color":"#0b1120","theme_color":"#0b1120","lang":"en","scope":"./","orientation":"portrait","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}

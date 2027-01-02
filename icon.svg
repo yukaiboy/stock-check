@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g stroke="url(#accent)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polyline points="84,356 184,256 260,308 424,148"/>
+    <polyline points="336,148 424,148 424,236"/>
+  </g>
+  <rect x="108" y="384" width="44" height="44" rx="10" fill="#38bdf8" opacity="0.5"/>
+  <rect x="184" y="348" width="44" height="80" rx="10" fill="#38bdf8" opacity="0.7"/>
+  <rect x="260" y="370" width="44" height="58" rx="10" fill="#34d399" opacity="0.7"/>
+  <rect x="336" y="292" width="44" height="136" rx="10" fill="#34d399"/>
+</svg>
